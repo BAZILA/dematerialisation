@@ -17,7 +17,9 @@
         .auth-form-logo { height: 54px; width: auto; margin-bottom: 22px; }
         @media (max-width: 767px) { .auth-form { padding: 30px 24px; } .auth-form-logo { height: 46px; } }
 
-        /* ── Calendrier des procédures ── */
+        /* ── Calendrier des procédures ──
+           Angles droits sur tout le calendrier : encadré, onglets,
+           pastilles d'état et jauges. */
         .cal { position: relative; z-index: 1; display: grid; gap: 2px; }
         .cal-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
         .cal-tete strong { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; }
@@ -25,18 +27,18 @@
         .cal-onglets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
         .cal-onglet {
             border: 1px solid transparent; background: none; cursor: pointer;
-            font: 600 12px/1 var(--font-body); padding: 6px 11px; border-radius: 99px;
+            font: 600 12px/1 var(--font-body); padding: 6px 11px; border-radius: 0;
         }
         .cal-ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 0; }
         .cal-nom { font-weight: 600; font-size: 13.5px; }
-        .cal-etat { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; align-self: center; white-space: nowrap; }
+        .cal-etat { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 0; align-self: center; white-space: nowrap; }
         .cal-dates { grid-column: 1 / -1; font-size: 12px; font-variant-numeric: tabular-nums; }
-        .cal-jauge { grid-column: 1 / -1; height: 3px; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+        .cal-jauge { grid-column: 1 / -1; height: 3px; border-radius: 0; overflow: hidden; margin-top: 4px; }
         .cal-jauge i { display: block; height: 100%; }
         .cal-note { font-size: 12px; margin: 8px 0 0; }
 
         /* Sur le fond coloré (grand écran) */
-        .cal-panneau { background: rgba(8, 24, 52, .22); border: 1px solid rgba(255, 255, 255, .16); border-radius: 12px; padding: 14px 16px; }
+        .cal-panneau { background: rgba(8, 24, 52, .22); border: 1px solid rgba(255, 255, 255, .16); border-radius: 0; padding: 14px 16px; }
         .cal-panneau .cal-tete span, .cal-panneau .cal-dates, .cal-panneau .cal-note { color: rgba(255, 255, 255, .78); }
         .cal-panneau .cal-ligne + .cal-ligne { border-top: 1px solid rgba(255, 255, 255, .12); }
         .cal-panneau .cal-onglet { color: rgba(255, 255, 255, .85); border-color: rgba(255, 255, 255, .25); }
@@ -48,7 +50,7 @@
         .cal-panneau .cal-jauge i { background: #9BE7A2; }
 
         /* Sous le formulaire (téléphone) */
-        .cal-clair { background: var(--surface-2, #F6F8FB); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; color: var(--t1); }
+        .cal-clair { background: var(--surface-2, #F6F8FB); border: 1px solid var(--line); border-radius: 0; padding: 14px 16px; color: var(--t1); }
         .cal-clair .cal-tete strong { color: var(--brand); }
         .cal-clair .cal-tete span, .cal-clair .cal-dates, .cal-clair .cal-note { color: var(--t2); }
         .cal-clair .cal-ligne + .cal-ligne { border-top: 1px solid var(--line); }
