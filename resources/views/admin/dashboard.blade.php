@@ -2,6 +2,15 @@
 @section('page-title', 'Tableau de bord')
 @section('page-subtitle', "Vue d'ensemble — " . now()->translatedFormat('d M Y'))
 
+@section('css')
+    <style>
+        /* La période affichée doit se voir : le bouton choisi est plein. */
+        #periodeCourbe .btn.active {
+            background: #1A56A8 !important; border-color: #1A56A8 !important; color: #fff !important;
+        }
+    </style>
+@endsection
+
 @section('content')
     @php
         // Les candidatures ont leur propre table et leur propre écran :
@@ -66,11 +75,27 @@
     {{-- ════ Graphiques ════ --}}
     <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span><i class="fas fa-chart-line"></i> Évolution des soumissions</span>
-            <small style="color:var(--t3);">Année {{ $annee?->libelle ?? '—' }} — par mois</small>
+            <span><i class="fas fa-chart-line"></i> Dépôts et validations, jour par jour</span>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <small style="color:var(--t3);">Année {{ $annee?->libelle ?? '—' }}</small>
+                <div class="btn-group btn-group-sm" role="group" id="periodeCourbe" aria-label="Période affichée">
+                    <button type="button" class="btn btn-outline-secondary" data-jours="30">30 jours</button>
+                    <button type="button" class="btn btn-outline-secondary" data-jours="90">90 jours</button>
+                    <button type="button" class="btn btn-outline-secondary" data-jours="0">Tout</button>
+                </div>
+            </div>
         </div>
         <div class="card-body">
-            <div style="position:relative;height:240px;"><canvas id="chartMois"></canvas></div>
+            <div class="d-flex gap-4 mb-2 small" id="totauxCourbe" style="color:var(--t2);">
+                <span><i class="fas fa-circle" style="color:#1A56A8;font-size:8px;"></i>
+                    Dépôts reçus : <strong id="totalDepots">0</strong></span>
+                <span><i class="fas fa-circle" style="color:#2F9E33;font-size:8px;"></i>
+                    Dossiers validés : <strong id="totalValidations">0</strong></span>
+            </div>
+            <div style="position:relative;height:260px;"><canvas id="chartJours"></canvas></div>
+            <p class="text-center small mb-0 mt-2" id="courbeVide" style="color:var(--t3);" hidden>
+                Aucune activité sur cette année pour l'instant.
+            </p>
         </div>
     </div>
 
@@ -79,7 +104,9 @@
             <div class="card h-100">
                 <div class="card-header"><i class="fas fa-chart-bar"></i> Demandes par catégorie</div>
                 <div class="card-body">
-                    <div style="position:relative;height:220px;"><canvas id="chartCat"></canvas></div>
+                    <div style="position:relative;height:{{ max(160, 34 * count($chartData['by_category']) + 30) }}px;">
+                        <canvas id="chartCat"></canvas>
+                    </div>
                 </div>
             </div>
         </div>
@@ -137,7 +164,7 @@
         <div class="tab-pane fade show active" id="td-depot">
             <div class="card" style="border-top-left-radius:0;border-top-right-radius:0;">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span style="color:var(--t1);font-weight:600;">10 derniers dépôts</span>
+                    <span style="color:var(--t1);font-weight:600;">Dépôts à traiter — les plus anciens d'abord</span>
                     <a href="{{ route('admin.requests.index', 'depot') }}" class="btn btn-sm btn-outline-secondary">
                         Voir tout <i class="fas fa-arrow-right ms-1"></i>
                     </a>
@@ -154,7 +181,7 @@
             <div class="tab-pane fade" id="td-candidatures">
                 <div class="card" style="border-top-left-radius:0;border-top-right-radius:0;">
                     <div class="card-header d-flex justify-content-between align-items-center">
-                        <span style="color:var(--t1);font-weight:600;">10 dernières candidatures</span>
+                        <span style="color:var(--t1);font-weight:600;">Candidatures à traiter — les plus anciennes d'abord</span>
                         <a href="{{ route('admin.candidatures.index') }}" class="btn btn-sm btn-outline-secondary">
                             Voir tout <i class="fas fa-arrow-right ms-1"></i>
                         </a>
@@ -201,7 +228,7 @@
                 <div class="tab-pane fade" id="td-{{ $key }}">
                     <div class="card" style="border-top-left-radius:0;border-top-right-radius:0;">
                         <div class="card-header d-flex justify-content-between align-items-center">
-                            <span style="color:var(--t1);font-weight:600;">10 dernières — {{ $label }}</span>
+                            <span style="color:var(--t1);font-weight:600;">{{ $label }} — les plus anciennes d'abord</span>
                             <a href="{{ route('admin.requests.index', $key) }}" class="btn btn-sm btn-outline-secondary">
                                 Voir tout <i class="fas fa-arrow-right ms-1"></i>
                             </a>
@@ -223,102 +250,143 @@
     <script>
         const catData = @json($chartData['by_category']);
         const statusData = @json($chartData['by_status']);
-        const moisData = @json($chartData['by_month'] ?? []);
+        const parJour = @json($chartData['par_jour']);
 
-        /* ── Courbe pro : soumissions par mois (dégradé sous la courbe) ── */
+        /* ── Courbe : dépôts reçus et dossiers validés, jour par jour ──
+           Deux séries sur les mêmes jours. Un jour sans activité vaut
+           zéro : la courbe redescend, elle ne relie pas deux dates
+           éloignées par une diagonale trompeuse. */
         (function () {
-            const el = document.getElementById('chartMois');
+            const el = document.getElementById('chartJours');
             if (!el) return;
-            const labels = Object.keys(moisData);
-            const values = Object.values(moisData);
-            const fmt = m => { // « 2026-07 » → « Juil. 2026 »
-                const noms = ['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
-                const [y, mm] = m.split('-');
-                return (noms[parseInt(mm, 10) - 1] || m) + ' ' + y;
-            };
+
+            const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+                          'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+            const court = j => { const [, m, d] = j.split('-'); return parseInt(d, 10) + ' ' + MOIS[parseInt(m, 10) - 1]; };
+            const long  = j => { const [y, m, d] = j.split('-'); return parseInt(d, 10) + ' ' + MOIS[parseInt(m, 10) - 1] + ' ' + y; };
+            const somme = t => t.reduce((a, b) => a + b, 0);
+
+            if (!parJour.jours.length) {
+                el.parentElement.hidden = true;
+                document.getElementById('courbeVide').hidden = false;
+                document.getElementById('periodeCourbe').hidden = true;
+                return;
+            }
+
             const ctx = el.getContext('2d');
-            const grad = ctx.createLinearGradient(0, 0, 0, 240);
-            grad.addColorStop(0, 'rgba(26,86,168,.28)');
-            grad.addColorStop(1, 'rgba(26,86,168,0)');
-            new Chart(el, {
+            const degrade = (r, g, b) => {
+                const d = ctx.createLinearGradient(0, 0, 0, 260);
+                d.addColorStop(0, `rgba(${r},${g},${b},.16)`);
+                d.addColorStop(1, `rgba(${r},${g},${b},0)`);
+                return d;
+            };
+            const serie = (label, couleur, fond) => ({
+                label, data: [], borderColor: couleur, backgroundColor: fond, fill: true,
+                // « monotone » : la courbe s'arrondit sans jamais dépasser les
+                // vraies valeurs — pas de 1,05 dossier ni de creux sous zéro.
+                cubicInterpolationMode: 'monotone', borderWidth: 2, pointRadius: 0, pointHoverRadius: 5,
+                pointHoverBackgroundColor: '#fff', pointHoverBorderColor: couleur, pointHoverBorderWidth: 2
+            });
+
+            const graphe = new Chart(el, {
                 type: 'line',
+                data: { labels: [], datasets: [
+                    serie('Dépôts reçus', '#1A56A8', degrade(26, 86, 168)),
+                    serie('Dossiers validés', '#2F9E33', degrade(47, 158, 51))
+                ] },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: { title: items => long(items[0].label) } }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0, color: '#51607A' },
+                             grid: { color: 'rgba(16,32,64,.06)' }, border: { display: false } },
+                        x: { grid: { display: false },
+                             ticks: { color: '#51607A', maxRotation: 0, autoSkip: true, maxTicksLimit: 10,
+                                      callback: function (v) { return court(this.getLabelForValue(v)); } } }
+                    }
+                }
+            });
+
+            const boutons = document.querySelectorAll('#periodeCourbe [data-jours]');
+            const afficher = jours => {
+                const n = parJour.jours.length;
+                const depuis = jours > 0 ? Math.max(0, n - jours) : 0;
+                const depots = parJour.depots.slice(depuis);
+                const valid  = parJour.validations.slice(depuis);
+
+                graphe.data.labels = parJour.jours.slice(depuis);
+                graphe.data.datasets[0].data = depots;
+                graphe.data.datasets[1].data = valid;
+                graphe.update();
+
+                document.getElementById('totalDepots').textContent = somme(depots);
+                document.getElementById('totalValidations').textContent = somme(valid);
+                boutons.forEach(b => b.classList.toggle('active', +b.dataset.jours === jours));
+                try { localStorage.setItem('dashPeriode', String(jours)); } catch (e) {}
+            };
+            boutons.forEach(b => b.addEventListener('click', () => afficher(+b.dataset.jours)));
+
+            let choix = 30;
+            try { const m = localStorage.getItem('dashPeriode'); if (m !== null) choix = +m; } catch (e) {}
+            afficher(choix);
+        })();
+
+        /* ── Catégories : barres horizontales, sobres ──
+           Une seule couleur, claire ; les libellés se lisent à plat au lieu
+           d'être penchés sous l'axe, et le total s'écrit au bout de la
+           barre plutôt que sur une graduation à deviner. */
+        (function () {
+            const el = document.getElementById('chartCat');
+            if (!el) return;
+            const lignes = [...catData].sort((a, b) => b.total - a.total);
+
+            const valeurAuBout = {
+                id: 'valeurAuBout',
+                afterDatasetsDraw(chart) {
+                    const { ctx } = chart;
+                    ctx.save();
+                    ctx.font = '600 12px system-ui, sans-serif';
+                    ctx.fillStyle = '#1B2B44';
+                    ctx.textBaseline = 'middle';
+                    chart.getDatasetMeta(0).data.forEach((barre, i) => {
+                        ctx.fillText(lignes[i].total, barre.x + 8, barre.y);
+                    });
+                    ctx.restore();
+                }
+            };
+
+            new Chart(el, {
+                type: 'bar',
                 data: {
-                    labels: labels.map(fmt),
+                    labels: lignes.map(d => d.label),
                     datasets: [{
-                        label: 'Soumissions',
-                        data: values,
-                        borderColor: '#1A56A8',
-                        backgroundColor: grad,
-                        fill: true,
-                        tension: .4,
-                        borderWidth: 2.5,
-                        pointRadius: 4,
-                        pointBackgroundColor: '#fff',
-                        pointBorderColor: '#1A56A8',
-                        pointBorderWidth: 2,
-                        pointHoverRadius: 6
+                        data: lignes.map(d => d.total),
+                        backgroundColor: lignes.map(d => d.total ? 'rgba(26,86,168,.22)' : 'rgba(16,32,64,.06)'),
+                        borderColor: lignes.map(d => d.total ? 'rgba(26,86,168,.75)' : 'rgba(16,32,64,.12)'),
+                        borderWidth: { left: 0, right: 2, top: 0, bottom: 0 },
+                        borderSkipped: false,
+                        barThickness: 14,
+                        minBarLength: 3
                     }]
                 },
+                plugins: [valeurAuBout],
                 options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    responsive: true, maintainAspectRatio: false,
+                    layout: { padding: { right: 36 } },
                     plugins: { legend: { display: false } },
                     scales: {
-                        y: { beginAtZero: true, ticks: { stepSize: 1, color: '#51607A' }, grid: { color: 'rgba(16,32,64,.07)' } },
-                        x: { grid: { display: false }, ticks: { color: '#51607A' } }
+                        x: { beginAtZero: true, display: false, grace: '8%' },
+                        y: { grid: { display: false }, border: { display: false },
+                             ticks: { color: '#51607A', font: { size: 12.5 } } }
                     }
                 }
             });
         })();
-        const catBg = {
-            depot: 'rgba(27,58,107,.85)',
-            attestation: 'rgba(21,136,90,.82)',
-            diplome: 'rgba(182,121,28,.85)',
-            releve: 'rgba(37,99,235,.78)',
-            duplicat: 'rgba(210,59,78,.82)'
-        };
-
-        new Chart(document.getElementById('chartCat'), {
-            type: 'bar',
-            data: {
-                labels: catData.map(d => d.label),
-                datasets: [{
-                    label: 'Total',
-                    data: catData.map(d => d.total),
-                    backgroundColor: catData.map(d => catBg[d.key] || 'rgba(107,114,128,.6)'),
-                    borderRadius: 6
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        display: false
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            stepSize: 1,
-                            color: '#51607A'
-                        },
-                        grid: {
-                            color: 'rgba(16,32,64,.07)'
-                        }
-                    },
-                    x: {
-                        grid: {
-                            display: false
-                        },
-                        ticks: {
-                            color: '#51607A'
-                        }
-                    }
-                }
-            }
-        });
 
         new Chart(document.getElementById('chartStatus'), {
             type: 'doughnut',

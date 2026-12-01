@@ -4,7 +4,7 @@
 
 @section('css')
     <style>
-        .auth-card { width: 100%; max-width: 820px; border-radius: 20px !important; overflow: hidden; box-shadow: var(--shadow-lg) !important; }
+        .auth-card { width: 100%; max-width: 960px; border-radius: 20px !important; overflow: hidden; box-shadow: var(--shadow-lg) !important; }
         .auth-aside {
             background: linear-gradient(150deg, #1A56A8 0%, #1E7B67 55%, #2F9E33 100%);
             color: #fff; padding: 44px 40px; position: relative; overflow: hidden;
@@ -16,6 +16,49 @@
         .auth-form { padding: 40px 42px; }
         .auth-form-logo { height: 54px; width: auto; margin-bottom: 22px; }
         @media (max-width: 767px) { .auth-form { padding: 30px 24px; } .auth-form-logo { height: 46px; } }
+
+        /* ── Calendrier des procédures ── */
+        .cal { position: relative; z-index: 1; display: grid; gap: 2px; }
+        .cal-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+        .cal-tete strong { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; }
+        .cal-tete span { font-size: 12px; }
+        .cal-onglets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+        .cal-onglet {
+            border: 1px solid transparent; background: none; cursor: pointer;
+            font: 600 12px/1 var(--font-body); padding: 6px 11px; border-radius: 99px;
+        }
+        .cal-ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 0; }
+        .cal-nom { font-weight: 600; font-size: 13.5px; }
+        .cal-etat { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; align-self: center; white-space: nowrap; }
+        .cal-dates { grid-column: 1 / -1; font-size: 12px; font-variant-numeric: tabular-nums; }
+        .cal-jauge { grid-column: 1 / -1; height: 3px; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+        .cal-jauge i { display: block; height: 100%; }
+        .cal-note { font-size: 12px; margin: 8px 0 0; }
+
+        /* Sur le fond coloré (grand écran) */
+        .cal-panneau { background: rgba(8, 24, 52, .22); border: 1px solid rgba(255, 255, 255, .16); border-radius: 12px; padding: 14px 16px; }
+        .cal-panneau .cal-tete span, .cal-panneau .cal-dates, .cal-panneau .cal-note { color: rgba(255, 255, 255, .78); }
+        .cal-panneau .cal-ligne + .cal-ligne { border-top: 1px solid rgba(255, 255, 255, .12); }
+        .cal-panneau .cal-onglet { color: rgba(255, 255, 255, .85); border-color: rgba(255, 255, 255, .25); }
+        .cal-panneau .cal-onglet[aria-selected="true"] { background: #fff; color: #14468A; border-color: #fff; }
+        .cal-panneau .cal-ouverte { background: #D8F5DD; color: #155C2B; }
+        .cal-panneau .cal-bientot { background: #FFE9C2; color: #7A4700; }
+        .cal-panneau .cal-fermee, .cal-panneau .cal-aucune { background: rgba(255, 255, 255, .16); color: rgba(255, 255, 255, .88); }
+        .cal-panneau .cal-jauge { background: rgba(255, 255, 255, .16); }
+        .cal-panneau .cal-jauge i { background: #9BE7A2; }
+
+        /* Sous le formulaire (téléphone) */
+        .cal-clair { background: var(--surface-2, #F6F8FB); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; color: var(--t1); }
+        .cal-clair .cal-tete strong { color: var(--brand); }
+        .cal-clair .cal-tete span, .cal-clair .cal-dates, .cal-clair .cal-note { color: var(--t2); }
+        .cal-clair .cal-ligne + .cal-ligne { border-top: 1px solid var(--line); }
+        .cal-clair .cal-onglet { color: var(--t2); border-color: var(--line-mid, #D4DBE6); }
+        .cal-clair .cal-onglet[aria-selected="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+        .cal-clair .cal-ouverte { background: #E6F4EC; color: #1E6B3A; }
+        .cal-clair .cal-bientot { background: #FFF2DC; color: #8A4F00; }
+        .cal-clair .cal-fermee, .cal-clair .cal-aucune { background: #EDEFF3; color: #5D6679; }
+        .cal-clair .cal-jauge { background: #E6F4EC; }
+        .cal-clair .cal-jauge i { background: #1E8A47; }
     </style>
 @endsection
 
@@ -24,17 +67,21 @@
         <div class="row g-0">
 
             {{-- Panneau marque --}}
-            <div class="col-md-5 auth-aside d-none d-md-flex flex-column">
+            <div class="col-md-6 auth-aside d-none d-md-flex flex-column">
                 <h1 style="font-family:var(--font-head);font-size:24px;font-weight:800;letter-spacing:-.02em;position:relative;z-index:1;">
                     Portail de Dématérialisation
                 </h1>
                 <p style="font-size:14px;color:rgba(255,255,255,.88);margin-top:6px;position:relative;z-index:1;">
-                    Dépôts, demandes et dossiers numériques de l'Université de Kara — en ligne.
+                    Déposez vos dossiers et suivez vos demandes à l'Université de Kara, en ligne.
                 </p>
-                <div style="margin-top:26px;">
-                    <div class="auth-feat"><i class="fas fa-folder-open"></i> Déposez vos dossiers sans vous déplacer</div>
-                    <div class="auth-feat"><i class="fas fa-file-shield"></i> Documents officiels vérifiables</div>
-                    <div class="auth-feat"><i class="fas fa-clock-rotate-left"></i> Suivi en temps réel de vos demandes</div>
+                <div style="margin-top:22px;">
+                    @if ($calendrier['grades'])
+                        @include('auth._calendrier', ['cal' => $calendrier, 'variante' => 'panneau'])
+                    @else
+                        <div class="auth-feat"><i class="fas fa-folder-open"></i> Déposez vos dossiers sans vous déplacer</div>
+                        <div class="auth-feat"><i class="fas fa-file-shield"></i> Documents officiels vérifiables</div>
+                        <div class="auth-feat"><i class="fas fa-clock-rotate-left"></i> Suivi en temps réel de vos demandes</div>
+                    @endif
                 </div>
                 <div style="margin-top:auto;padding-top:26px;font-size:11.5px;color:rgba(255,255,255,.72);position:relative;z-index:1;">
                     © {{ date('Y') }} Université de Kara
@@ -42,7 +89,7 @@
             </div>
 
             {{-- Formulaire --}}
-            <div class="col-md-7 auth-form">
+            <div class="col-md-6 auth-form">
                 <img src="{{ asset('assets/uk/logo-sigle-bg.png') }}" alt="Université de Kara" class="auth-form-logo">
                 <h2 style="font-family:var(--font-head);font-size:22px;font-weight:700;color:var(--t1);">Bienvenue</h2>
                 <p style="font-size:13.5px;color:var(--t2);margin-top:2px;margin-bottom:24px;">Connectez-vous à votre espace.</p>
@@ -99,6 +146,14 @@
                     </a>
                 </div>
 
+                {{-- Sur téléphone, le panneau coloré est masqué : les dates
+                     importantes viennent sous le formulaire. --}}
+                @if ($calendrier['grades'])
+                    <div class="d-md-none mt-4">
+                        @include('auth._calendrier', ['cal' => $calendrier, 'variante' => 'clair'])
+                    </div>
+                @endif
+
                 {{-- Identifiants de démonstration : JAMAIS en production.
                      Affichés sur une page publique, ils donnent le compte
                      super-administrateur à quiconque lit l'écran. --}}
@@ -121,6 +176,24 @@
 
 @section('js')
     <script>
+        /* Onglets de grade : le choix vaut pour les deux calendriers
+           (panneau et téléphone) et reste mémorisé d'une visite à l'autre. */
+        (function () {
+            const montrer = grade => {
+                let trouve = false;
+                document.querySelectorAll('[data-calendrier]').forEach(cal => {
+                    const onglet = cal.querySelector('.cal-onglet[data-grade="' + grade + '"]');
+                    if (!onglet) return;
+                    trouve = true;
+                    cal.querySelectorAll('.cal-onglet').forEach(o => o.setAttribute('aria-selected', String(o === onglet)));
+                    cal.querySelectorAll('.cal-liste').forEach(p => { p.hidden = p.dataset.grade !== grade; });
+                });
+                if (trouve) { try { localStorage.setItem('accueilGrade', grade); } catch (e) {} }
+            };
+            document.querySelectorAll('.cal-onglet').forEach(o => o.addEventListener('click', () => montrer(o.dataset.grade)));
+            try { const g = localStorage.getItem('accueilGrade'); if (g) montrer(g); } catch (e) {}
+        })();
+
         function togglePwd(id, btn) {
             const i = document.getElementById(id), ic = btn.querySelector('i');
             i.type = i.type === 'password' ? 'text' : 'password';

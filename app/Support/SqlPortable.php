@@ -29,6 +29,20 @@ class SqlPortable
         };
     }
 
+    /**
+     * Jour au format « AAAA-MM-JJ » extrait d'une colonne datetime.
+     * DATE() existe sous MySQL, MariaDB et SQLite et rend partout la
+     * même forme : pas besoin de distinguer les moteurs.
+     */
+    public static function jour(string $colonne): string
+    {
+        $colonne = self::colonne($colonne);
+
+        return DB::connection()->getDriverName() === 'pgsql'
+            ? "to_char({$colonne}, 'YYYY-MM-DD')"
+            : "DATE({$colonne})";
+    }
+
     /** Écart en heures entre deux colonnes datetime. */
     public static function ecartHeures(string $debut, string $fin): string
     {

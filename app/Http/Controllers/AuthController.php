@@ -26,7 +26,16 @@ class AuthController extends Controller
 
     public function showLogin()
     {
-        return view('auth.login');
+        /* Le calendrier ne doit jamais empêcher de se connecter : s'il
+           ne peut pas être calculé, la page s'affiche sans lui. */
+        try {
+            $calendrier = \App\Support\CalendrierProcedures::construire();
+        } catch (\Throwable $e) {
+            \Log::warning('Calendrier de l\'accueil indisponible : ' . $e->getMessage());
+            $calendrier = ['annee' => null, 'grades' => [], 'identiques' => true, 'dates_par_filiere' => false];
+        }
+
+        return view('auth.login', compact('calendrier'));
     }
 
     public function login(Request $request)

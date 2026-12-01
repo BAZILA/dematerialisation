@@ -19,6 +19,43 @@ class AdminController extends Controller
         return back();
     }
 
+    /**
+     * Deux séries journalières sur la MÊME suite de jours, sans trou :
+     * du premier jour d'activité jusqu'à aujourd'hui. Un jour sans dépôt
+     * vaut zéro — sans cela la courbe relierait deux jours éloignés par
+     * une diagonale qui ferait croire à une activité continue.
+     *
+     * @param  array<string,int>  $depots
+     * @param  array<string,int>  $validations
+     * @return array{jours: array<int,string>, depots: array<int,int>, validations: array<int,int>}
+     */
+    private function serieParJour(array $depots, array $validations): array
+    {
+        $tous = array_merge(array_keys($depots), array_keys($validations));
+        if (!$tous) {
+            return ['jours' => [], 'depots' => [], 'validations' => []];
+        }
+
+        $debut = \Carbon\Carbon::parse(min($tous))->startOfDay();
+        $fin   = \Carbon\Carbon::parse(max(max($tous), today()->toDateString()))->startOfDay();
+
+        // Garde-fou : une date aberrante en base ne doit pas produire des
+        // milliers de points. On s'en tient aux 400 derniers jours.
+        if ($debut->diffInDays($fin) > 400) {
+            $debut = $fin->copy()->subDays(400);
+        }
+
+        $serie = ['jours' => [], 'depots' => [], 'validations' => []];
+        for ($j = $debut->copy(); $j->lte($fin); $j->addDay()) {
+            $cle = $j->toDateString();
+            $serie['jours'][]       = $cle;
+            $serie['depots'][]      = (int) ($depots[$cle] ?? 0);
+            $serie['validations'][] = (int) ($validations[$cle] ?? 0);
+        }
+
+        return $serie;
+    }
+
     public function dashboard()
     {
         $user = auth()->user();
@@ -89,10 +126,15 @@ class AdminController extends Controller
                 ['label' => 'Rejeté', 'count' => (int) ($parStatut['rejeté'] ?? 0)],
             ],
 
-            // Courbe : soumissions par mois de l'année consultée
-            'by_month' => $base()->whereNotNull('submitted_at')
-                ->selectRaw(\App\Support\SqlPortable::mois('submitted_at') . ' as mois, COUNT(*) as n')
-                ->groupBy('mois')->orderBy('mois')->pluck('n', 'mois')->toArray(),
+            // Courbes PAR JOUR : dépôts reçus et dossiers validés
+            'par_jour' => $this->serieParJour(
+                $base()->whereNotNull('submitted_at')
+                    ->selectRaw(\App\Support\SqlPortable::jour('submitted_at') . ' as jour, COUNT(*) as n')
+                    ->groupBy('jour')->pluck('n', 'jour')->toArray(),
+                $base()->where('status', 'validé')->whereNotNull('validated_at')
+                    ->selectRaw(\App\Support\SqlPortable::jour('validated_at') . ' as jour, COUNT(*) as n')
+                    ->groupBy('jour')->pluck('n', 'jour')->toArray()
+            ),
         ];
 
         /* ── Listes récentes pour les onglets du dashboard ──── */
@@ -104,10 +146,16 @@ class AdminController extends Controller
                 WHEN 'rejeté'        THEN 4
                 ELSE 5 END";
 
+        /* Dans chaque statut, le plus ANCIEN d'abord : on traite les
+           dossiers dans l'ordre où ils sont arrivés. Un brouillon, jamais
+           soumis, se range à sa date de création. */
+        $ordreArrivee = 'COALESCE(submitted_at, created_at) ASC';
+
         $recentDeposits = $base()->with('student.user', 'files')
             ->where('category', 'depot')
             ->orderByRaw($ordreStatuts)
-            ->orderBy('submitted_at', 'desc')
+            ->orderByRaw($ordreArrivee)
+            ->orderBy('id')
             ->take(10)->get();
 
         $recentRequests = [];
@@ -117,7 +165,8 @@ class AdminController extends Controller
             $recentRequests[$cat] = $base()->with('student.user', 'files')
                 ->where('category', $cat)
                 ->orderByRaw($ordreStatuts)
-                ->orderBy('submitted_at', 'desc')
+                ->orderByRaw($ordreArrivee)
+                ->orderBy('id')
                 ->take(10)->get();
         }
 
@@ -130,7 +179,11 @@ class AdminController extends Controller
             $user->applyCandidaturePerimeter($qc);
 
             $nbCandidatures = (clone $qc)->whereIn('status', ['soumise', 'en_instruction'])->count();
-            $recentCandidatures = $qc->latest('created_at')->limit(10)->get();
+            // À traiter d'abord, et dans l'ordre d'arrivée
+            $recentCandidatures = $qc
+                ->orderByRaw("CASE status WHEN 'soumise' THEN 0 WHEN 'en_instruction' THEN 1 WHEN 'en_correction' THEN 2 ELSE 3 END")
+                ->orderBy('created_at')->orderBy('id')
+                ->limit(10)->get();
         }
 
         return view('admin.dashboard', compact(

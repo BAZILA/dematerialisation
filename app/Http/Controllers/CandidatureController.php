@@ -17,7 +17,9 @@ class CandidatureController extends Controller
         $this->appliquerFiltres($request, $query);
 
         $candidatures = $query->orderByRaw("CASE status WHEN 'soumise' THEN 0 WHEN 'en_instruction' THEN 1 WHEN 'en_correction' THEN 2 ELSE 3 END")
-            ->orderByDesc('created_at')->paginate(\App\Models\Setting::perPage())->withQueryString();
+            // Dans chaque statut, la plus ANCIENNE d'abord : ordre d'arrivée
+            ->orderBy('created_at')->orderBy('id')
+            ->paginate(\App\Models\Setting::perPage())->withQueryString();
 
         return view('admin.candidatures.index', array_merge(
             compact('candidatures'),
