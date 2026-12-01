@@ -475,6 +475,13 @@
     </style>
 
     @yield('css')
+    {{-- Angles droits : espace d'administration SEULEMENT, pour l'instant.
+         Ce gabarit sert aussi la connexion, l'inscription et la
+         candidature publique, qui gardent leurs arrondis. --}}
+    @if (auth()->check() && auth()->user()->isAdmin()
+        && request()->routeIs('admin.*', 'superadmin.*', 'compte.*'))
+        @include('partials.angles-droits')
+    @endif
 </head>
 
 <body class="{{ !auth()->check() ? 'guest-mode' : '' }}">
