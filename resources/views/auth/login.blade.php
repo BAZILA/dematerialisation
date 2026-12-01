@@ -43,7 +43,8 @@
         .cal-panneau .cal-ligne + .cal-ligne { border-top: 1px solid rgba(255, 255, 255, .12); }
         .cal-panneau .cal-onglet { color: rgba(255, 255, 255, .85); border-color: rgba(255, 255, 255, .25); }
         .cal-panneau .cal-onglet[aria-selected="true"] { background: #fff; color: #14468A; border-color: #fff; }
-        .cal-panneau .cal-ouverte { background: #D8F5DD; color: #155C2B; }
+        /* Une procédure ouverte doit sauter aux yeux : pastille rouge. */
+        .cal-panneau .cal-ouverte { background: #D62D3A; color: #fff; }
         .cal-panneau .cal-bientot { background: #FFE9C2; color: #7A4700; }
         .cal-panneau .cal-fermee, .cal-panneau .cal-aucune { background: rgba(255, 255, 255, .16); color: rgba(255, 255, 255, .88); }
         .cal-panneau .cal-jauge { background: rgba(255, 255, 255, .16); }
@@ -56,7 +57,7 @@
         .cal-clair .cal-ligne + .cal-ligne { border-top: 1px solid var(--line); }
         .cal-clair .cal-onglet { color: var(--t2); border-color: var(--line-mid, #D4DBE6); }
         .cal-clair .cal-onglet[aria-selected="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
-        .cal-clair .cal-ouverte { background: #E6F4EC; color: #1E6B3A; }
+        .cal-clair .cal-ouverte { background: #D62D3A; color: #fff; }
         .cal-clair .cal-bientot { background: #FFF2DC; color: #8A4F00; }
         .cal-clair .cal-fermee, .cal-clair .cal-aucune { background: #EDEFF3; color: #5D6679; }
         .cal-clair .cal-jauge { background: #E6F4EC; }

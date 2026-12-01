@@ -143,18 +143,18 @@
             white-space: nowrap;
         }
 
-        .sb-nav { flex: 1; padding: 10px 12px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -ms-overflow-style: none; }
+        .sb-nav { flex: 1; padding: 10px 8px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -ms-overflow-style: none; }
         .sb-nav::-webkit-scrollbar { display: none; }
 
         .sb-section {
             font-size: 10px; font-weight: 700; letter-spacing: .12em;
             text-transform: uppercase; color: var(--sb-muted);
-            padding: 11px 12px 5px; white-space: nowrap;
+            padding: 11px 8px 5px; white-space: nowrap;
         }
 
         .sb-link {
             display: flex; align-items: center; gap: 13px;
-            padding: 10px 12px; margin-bottom: 3px;
+            padding: 10px 8px; margin-bottom: 3px;
             color: var(--sb-text); text-decoration: none;
             font-size: 14px; font-weight: 500;
             border-radius: 10px;
@@ -167,6 +167,16 @@
             background: linear-gradient(90deg, #1A56A8 0%, #2F9E33 100%);
             box-shadow: 0 6px 16px rgba(26, 86, 168, .4);
         }
+        /* La bande du lien actif court d'un bord à l'autre du menu : elle
+           déborde de la marge du menu (8 px de chaque côté) et reprend
+           autant à l'intérieur, pour que l'icône et le texte restent
+           alignés sur les autres liens. */
+        body:not(.sb-collapsed) .sb-nav > .sb-link.active {
+            margin-left: -8px; margin-right: -8px;
+            padding-left: 16px; padding-right: 8px;
+        }
+        /* Un libellé trop long se termine par « … » au lieu de déborder. */
+        .sb-link .sb-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
         .sb-icon {
             width: 26px; min-width: 26px; height: 26px;
@@ -182,7 +192,7 @@
         .sb-groupe { margin-bottom: 2px; }
         .sb-groupe-tete {
             display: flex; align-items: center; gap: 13px; width: 100%;
-            padding: 10px 12px; margin-bottom: 2px;
+            padding: 10px 8px; margin-bottom: 2px;
             background: none; border: none; border-radius: 10px;
             color: var(--sb-text); font-size: 14px; font-weight: 500;
             font-family: inherit; text-align: left; cursor: pointer;
