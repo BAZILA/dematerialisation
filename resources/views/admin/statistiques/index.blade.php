@@ -155,27 +155,6 @@
         </div>
     </div>
 
-    {{-- ═══ KPI ═══ --}}
-    <div class="kpi-grid mb-4">
-        @php
-            $kpis = [
-                ['n'=>$total,     'l'=>'Demandes au total', 'i'=>'fa-folder-open',    'c'=>'#1A56A8'],
-                ['n'=>$enAttente, 'l'=>'En attente',        'i'=>'fa-hourglass-half', 'c'=>'#B45309'],
-                ['n'=>$aCorriger, 'l'=>'À corriger',        'i'=>'fa-rotate-left',    'c'=>'#2563EB'],
-                ['n'=>$validees,  'l'=>'Validées',          'i'=>'fa-circle-check',   'c'=>'#2F9E33'],
-                ['n'=>$rejetees,  'l'=>'Rejetées',          'i'=>'fa-ban',            'c'=>'#DC2626'],
-                ['n'=>$brouillon, 'l'=>'Brouillons',        'i'=>'fa-pen',            'c'=>'#8A98AC'],
-            ];
-        @endphp
-        @foreach ($kpis as $k)
-            <div class="kpi">
-                <i class="fas {{ $k['i'] }} kpi-ic" style="color:{{ $k['c'] }};"></i>
-                <div class="kpi-n" style="color:{{ $k['c'] }};">{{ $k['n'] }}</div>
-                <div class="kpi-l">{{ $k['l'] }}</div>
-            </div>
-        @endforeach
-    </div>
-
     {{-- ═══ Volumétrie & délais ═══ --}}
     <div class="kpi-grid mb-4">
         <div class="kpi">

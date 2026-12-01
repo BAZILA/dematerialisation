@@ -27,7 +27,6 @@
                     'import' => route('admin.identites.bacheliers.import'),
                     'export' => route('admin.identites.bacheliers.export'),
                     'modele' => route('admin.identites.bacheliers.template'),
-                    'colonnes' => 'nom · prenom · sexe (M/F) · date_naissance (AAAA-MM-JJ) · lieu_naissance · serie_bac · annee_bac · numero_releve · academie',
                 ],
                 [
                     'titre' => 'Anciens étudiants',
@@ -37,7 +36,6 @@
                     'import' => route('admin.identites.anciens.import'),
                     'export' => route('admin.identites.anciens.export'),
                     'modele' => route('admin.identites.anciens.template'),
-                    'colonnes' => 'numero_carte · nom · prenom · sexe (M/F) · date_naissance (AAAA-MM-JJ) · lieu_naissance · specialite · derniere_universite',
                 ],
             ];
         @endphp
@@ -70,10 +68,6 @@
                                 <button type="submit" class="btn btn-primary" data-loading-text="Import…">
                                     <i class="fas fa-file-import"></i> Importer
                                 </button>
-                            </div>
-                            <div class="small text-muted mt-2">
-                                <i class="fas fa-table-columns"></i> Colonnes attendues (1ʳᵉ ligne = en-têtes) :
-                                <code style="font-size:11px;">{{ $b['colonnes'] }}</code>
                             </div>
                         </form>
 

@@ -300,6 +300,39 @@ class ToutesLesActionsTest extends TestCase
         $this->assertNotSame('validé', $dossier->fresh()->status);
     }
 
+    /**
+     * L'annulation semblait « ne pas passer » : un motif de moins de dix
+     * caractères était bloqué par le navigateur, sans message visible.
+     */
+    public function test_annuler_une_validation_avec_un_motif_court(): void
+    {
+        $this->socle();
+        $dossier = $this->dossierSoumis();
+        $dossier->update(['status' => 'validé', 'validated_at' => now()]);
+
+        $this->actingAs($this->admin())->post("/admin/requests/{$dossier->id}/reopen", [
+            'reopen_message' => 'Doublon',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('en_correction', $dossier->fresh()->status);
+        $this->assertSame('Doublon', $dossier->fresh()->rejection_message);
+    }
+
+    public function test_annuler_une_validation_sans_motif_laisse_un_message_a_l_etudiant(): void
+    {
+        $this->socle();
+        $dossier = $this->dossierSoumis();
+        $dossier->update(['status' => 'validé', 'validated_at' => now()]);
+
+        $this->actingAs($this->admin())->post("/admin/requests/{$dossier->id}/reopen", [
+            'reopen_message' => '',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('en_correction', $dossier->fresh()->status);
+        $this->assertStringContainsString('rouvert', $dossier->fresh()->rejection_message,
+            "L'étudiant ne doit pas rester sans explication.");
+    }
+
     /* ── Paramètres ─────────────────────────────────── */
 
     public function test_enregistrer_les_parametres(): void

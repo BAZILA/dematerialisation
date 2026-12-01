@@ -602,7 +602,16 @@ class AdminRequestController extends Controller
         abort_unless($request->user()->coversRequest($studentRequest), 403,
             "Cette demande est hors de votre périmètre d'affectation.");
 
-        $request->validate(['reopen_message' => 'required|string|min:10|max:1000']);
+        /* Le motif n'est plus exigé. Avec dix caractères minimum, un motif
+           court (« doublon », « erreur ») était bloqué par le navigateur
+           sans message visible : l'annulation semblait ne rien faire. */
+        $request->validate(['reopen_message' => 'nullable|string|max:1000']);
+
+        $motif = trim((string) $request->reopen_message);
+        if ($motif === '') {
+            $motif = "Votre dossier a été rouvert par l'administration. "
+                . 'Vérifiez vos pièces, corrigez si nécessaire, puis soumettez-le à nouveau.';
+        }
 
         if (!in_array($studentRequest->status, ['validé', 'rejeté'], true)) {
             return back()->withErrors("Seule une demande déjà validée ou rejetée peut être rouverte.");
@@ -624,7 +633,7 @@ class AdminRequestController extends Controller
 
         $studentRequest->update([
             'status' => 'en_correction',
-            'rejection_message' => $request->reopen_message,
+            'rejection_message' => $motif,
             'validated_at' => null,
             'validated_by' => Auth::id(),  // trace de l'agent qui a rouvert
         ]);
@@ -632,7 +641,7 @@ class AdminRequestController extends Controller
         \App\Models\AuditLog::record('demande.rouverte', $studentRequest,
             "Demande #{$studentRequest->id} rouverte (validation annulée) — "
                 . ($studentRequest->student->full_name ?? '—'),
-            ['etudiant' => $studentRequest->student->full_name ?? null, 'motif' => $request->reopen_message]);
+            ['etudiant' => $studentRequest->student->full_name ?? null, 'motif' => $motif]);
 
         return redirect()
             ->route('admin.requests.index', ['category' => $studentRequest->category])

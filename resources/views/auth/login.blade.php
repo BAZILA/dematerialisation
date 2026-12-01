@@ -4,15 +4,19 @@
 
 @section('css')
     <style>
-        .auth-card { width: 100%; max-width: 960px; border-radius: 20px !important; overflow: hidden; box-shadow: var(--shadow-lg) !important; }
+        .auth-card { width: 100%; max-width: 960px; border-radius: 0 !important; overflow: hidden; box-shadow: var(--shadow-lg) !important; }
         .auth-aside {
             background: linear-gradient(150deg, #1A56A8 0%, #1E7B67 55%, #2F9E33 100%);
             color: #fff; padding: 44px 40px; position: relative; overflow: hidden;
         }
         .auth-aside::after { content: ''; position: absolute; right: -60px; bottom: -60px; width: 240px; height: 240px; border-radius: 50%; background: rgba(255, 255, 255, .10); }
         .auth-aside::before { content: ''; position: absolute; left: -40px; top: -40px; width: 150px; height: 150px; border-radius: 50%; background: rgba(255, 255, 255, .08); }
+        /* Les encadrés de la page (carte, message étudiant, démonstration)
+           sont en angles droits, comme la carte. Champs et boutons gardent
+           leurs arrondis. */
+        .auth-card .alert { border-radius: 0 !important; }
         .auth-feat { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: 13.5px; color: rgba(255, 255, 255, .92); position: relative; z-index: 1; }
-        .auth-feat i { width: 30px; height: 30px; border-radius: 9px; background: rgba(255, 255, 255, .15); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+        .auth-feat i { width: 30px; height: 30px; border-radius: 0; background: rgba(255, 255, 255, .15); display: flex; align-items: center; justify-content: center; font-size: 12px; }
         .auth-form { padding: 40px 42px; }
         .auth-form-logo { height: 54px; width: auto; margin-bottom: 22px; }
         @media (max-width: 767px) { .auth-form { padding: 30px 24px; } .auth-form-logo { height: 46px; } }

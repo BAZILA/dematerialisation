@@ -478,7 +478,7 @@
                                             renvoyé à l'étudiant pour correction. Indiquez le motif.
                                         </p>
                                         <textarea class="form-control form-control-sm mb-2" name="reopen_message" rows="3"
-                                            minlength="10" required placeholder="Motif de l'annulation (min. 10 caractères)…"></textarea>
+                                            maxlength="1000" placeholder="Motif de l'annulation (facultatif, transmis à l'étudiant)"></textarea>
                                         <button type="submit" class="btn btn-sm btn-danger w-100">
                                             <i class="fas fa-rotate-left"></i> Confirmer l'annulation
                                         </button>
@@ -514,7 +514,7 @@
                                     <form method="POST" action="{{ route('admin.requests.reopen', $studentRequest) }}" id="reopenForm">
                                         @csrf
                                         <textarea class="form-control form-control-sm mb-2" name="reopen_message" rows="3"
-                                            minlength="10" required placeholder="Motif de la réouverture (min. 10 caractères)…"></textarea>
+                                            maxlength="1000" placeholder="Motif de la réouverture (facultatif, transmis à l'étudiant)"></textarea>
                                         <button type="submit" class="btn btn-sm btn-warning w-100">
                                             <i class="fas fa-rotate-left"></i> Renvoyer à l'étudiant
                                         </button>
