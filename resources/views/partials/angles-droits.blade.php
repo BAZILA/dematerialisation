@@ -1,12 +1,10 @@
 {{--
-    Angles droits : boutons, cartes, champs, badges, fenêtres,
-    notifications. Une seule règle plutôt que des dizaines d'arrondis à
+    Angles droits sur TOUTES les interfaces : espace du personnel, espace
+    étudiant, connexion, inscription, candidature publique, double
+    authentification et pages d'erreur. Boutons, cartes, champs, badges,
+    fenêtres, notifications : une seule règle, incluse en dernier dans
+    l'en-tête de chaque gabarit, plutôt que des dizaines d'arrondis à
     reprendre un par un — et les futurs écrans en héritent d'office.
-
-    Incluse pour l'instant dans l'espace d'ADMINISTRATION seulement
-    (voir layouts/app.blade.php). La connexion, l'inscription, l'espace
-    étudiant et la candidature publique gardent leurs arrondis. Pour
-    l'étendre : l'inclure en dernier dans l'en-tête du gabarit voulu.
 
     Restent ronds les seuls éléments dont la forme porte un SENS : le
     bouton radio (rond = un seul choix possible, carré = case à cocher),

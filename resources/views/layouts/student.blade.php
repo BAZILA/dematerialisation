@@ -206,6 +206,7 @@
         }
     </style>
     @yield('css')
+    @include('partials.angles-droits')
 </head>
 
 <body>

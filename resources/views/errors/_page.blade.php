@@ -43,6 +43,7 @@
         .pied { margin-top:22px; font-size:11.5px; color:var(--t3); }
         @media (max-width:480px) { .boite { padding:28px 20px; } .code { font-size:52px; } }
     </style>
+    @include('partials.angles-droits')
 </head>
 <body>
     <div class="boite">

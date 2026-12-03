@@ -5,7 +5,7 @@
 @section('content')
 
     <div style="width:100%;max-width:600px;">
-        <div class="card" style="border-radius:16px!important;">
+        <div class="card">
             <div class="card-body" style="padding:40px!important;">
 
                 {{-- Header --}}

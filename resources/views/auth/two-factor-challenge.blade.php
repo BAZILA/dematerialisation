@@ -22,6 +22,7 @@
             border-radius: 12px; padding: 12px; width: 100%; }
         .btn-uk:hover { background: #14437f; color: #fff; }
     </style>
+    @include('partials.angles-droits')
 </head>
 <body>
     <div class="tfa-card">
