@@ -19,6 +19,28 @@
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
 
+        /* Sur grand écran, la carte « Soumettre » prend un peu plus de place
+           (38 % au lieu d'un tiers) : les libellés de pièces et les deux
+           engagements y tiennent sans s'écraser. */
+        @media (min-width: 992px) {
+            #dashRoot .dash-main  { width: 62%; }
+            #dashRoot .dash-aside { width: 38%; }
+        }
+
+        /* Avancement des pièces : en tête de colonne, visible sans défiler,
+           surtout sur téléphone où la carte « Soumettre » passe tout en bas. */
+        .avancement { background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; }
+        .avancement-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; color: var(--t2); }
+        .avancement-tete strong { color: var(--t1); }
+        .avancement-pct { font: 700 15px/1 var(--font-head, inherit); color: var(--brand); font-variant-numeric: tabular-nums; }
+        .avancement-jauge { height: 6px; background: var(--surface-2, #EEF2F7); overflow: hidden; margin-top: 8px; }
+        .avancement-jauge i { display: block; height: 100%; background: linear-gradient(90deg, #1A56A8, #2F9E33); transition: width .5s ease; }
+        .avancement-pied { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--t2); }
+        .avancement.complet .avancement-pct { color: #1E7B34; }
+
+        /* Charte de bonne conduite, sous l'engagement */
+        .charte-lien { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; text-decoration: none; }
+
         @media (max-width: 575.98px) {
             /* Sur un telephone, 1,5 rem de marge de chaque cote mangeait la
                place du nom de fichier. */
@@ -172,7 +194,7 @@
         <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
             <div>
                 <h1>Bonjour, {{ $student->prenom }}</h1>
-                <p>Bienvenue dans votre espace — déposez vos dossiers et suivez vos demandes en ligne.</p>
+                <p>Bienvenue dans votre espace. Déposez vos dossiers et suivez vos demandes en ligne.</p>
                 <div class="hero-badges">
                     <span class="hero-chip"><i class="fas fa-id-card-clip me-1"></i>{{ Auth::user()->numero_identifiant }}</span>
                     <span class="hero-chip"><i class="fas fa-user-graduate me-1"></i>{{ $typeEtudiant === 'nouveau' ? 'Nouveau Bachelier' : 'Ancien Étudiant' }}</span>
@@ -290,7 +312,45 @@
                 <div class="row g-4 mt-0">
 
                     {{-- ═══ Colonne principale ═══ --}}
-                    <div class="col-lg-8">
+                    <div class="col-lg-8 dash-main">
+
+                        {{-- Avancement des pièces obligatoires : visible d'emblée,
+                             même sur téléphone (la carte « Soumettre » est en bas). --}}
+                        @if ($req && $req->canEdit())
+                            @php
+                                $requises = $types->where('is_required', true);
+                                $chargees = $requises->filter(function ($t) use ($req) {
+                                    $f = $req->fileForType($t);
+                                    return $f && $f->is_valid !== false;
+                                })->count();
+                                $pct = $requises->count() ? (int) floor($chargees * 100 / $requises->count()) : 100;
+                            @endphp
+                            @if ($requises->isNotEmpty())
+                                <div class="avancement mb-3 {{ $pct === 100 ? 'complet' : '' }}" role="group"
+                                    aria-label="Avancement des pièces obligatoires">
+                                    <div class="avancement-tete">
+                                        <span><i class="fas fa-cloud-arrow-up me-1"></i>
+                                            Pièces obligatoires chargées : <strong>{{ $chargees }} / {{ $requises->count() }}</strong></span>
+                                        <span class="avancement-pct">{{ $pct }} %</span>
+                                    </div>
+                                    <div class="avancement-jauge" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                                        aria-valuenow="{{ $pct }}"><i style="width: {{ $pct }}%"></i></div>
+                                    <div class="avancement-pied">
+                                        <span>
+                                            @if ($pct === 100)
+                                                <i class="fas fa-circle-check" style="color:#1E7B34;"></i> Tout est chargé : vous pouvez soumettre.
+                                            @else
+                                                Il reste {{ $requises->count() - $chargees }} pièce(s) à charger.
+                                            @endif
+                                        </span>
+                                        <a href="#soumettre-{{ $req->id }}" class="d-lg-none fw-semibold text-nowrap"
+                                            style="color:var(--brand);text-decoration:none;">
+                                            Soumettre <i class="fas fa-arrow-down"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            @endif
+                        @endif
 
                         {{-- ══════════════════════════════════════════
      CAS DÉPÔT
@@ -397,6 +457,22 @@
                                                 @endif
                                             </div>
                                         </div>
+                                        @if (\App\Services\ChartePdfService::delivrable($req))
+                                            {{-- Charte acceptée en ligne : remise avec son cachet --}}
+                                            <div class="d-flex align-items-center gap-3 flex-wrap mt-3 pt-3"
+                                                style="border-top:1px solid rgba(16,201,122,.25);">
+                                                <i class="fas fa-file-signature" style="color:#1E7B34;font-size:1.3rem;"></i>
+                                                <div class="flex-grow-1 small" style="color:var(--t2);min-width:180px;">
+                                                    <strong style="color:var(--t1);">Charte de bonne conduite</strong><br>
+                                                    Acceptée le {{ $req->charte_acceptee_at->format('d/m/Y à H:i') }} :
+                                                    votre exemplaire porte le cachet « Lu et approuvé » à votre nom.
+                                                </div>
+                                                <a href="{{ route('student.requests.charte', $req) }}" target="_blank" rel="noopener"
+                                                    class="btn btn-success btn-sm">
+                                                    <i class="fas fa-download"></i> Ma charte signée
+                                                </a>
+                                            </div>
+                                        @endif
                                     </div>
                                 @elseif($req->isInCorrection())
                                     <div class="alert alert-warning mb-4">
@@ -427,6 +503,14 @@
                                                     Soumis le {{ $req->submitted_at?->format('d/m/Y à H:i') }}.
                                                     L'administration examine votre dossier.
                                                 </p>
+                                                @if ($req->charte_acceptee_at)
+                                                    <p class="mb-0 mt-1 small" style="color:var(--t2);">
+                                                        <i class="fas fa-file-signature" style="color:#1E7B34;"></i>
+                                                        Charte de bonne conduite acceptée le
+                                                        {{ $req->charte_acceptee_at->format('d/m/Y') }} : votre exemplaire
+                                                        signé sera disponible ici après validation.
+                                                    </p>
+                                                @endif
                                             </div>
                                         </div>
                                     </div>
@@ -551,12 +635,17 @@
                                     <div class="list-group list-group-flush">
                                         @foreach ($types as $type)
                                             @php
-                                                $file = $req->fileForType($type);
-                                                $isLocked = $file?->is_locked ?? false;
-                                                $isInvalid = $file && $file->is_valid === false;
-                                                $isStamped = $file?->is_stamped ?? false;
-                                                $canUpload = $req->canEdit() && !$isLocked;
-                                                $canDl = $req->isValidated() && $isStamped && $file !== null;
+                                                /* Une pièce peut compter plusieurs fichiers (paiement en
+                                                   plusieurs tranches) : l'état de la pièce se lit sur
+                                                   l'ensemble, chaque fichier garde ses propres actions. */
+                                                $fichiers = $req->fichiersPour($type);
+                                                $multi = $type->plusieursFichiers();
+                                                $file = $fichiers->first();
+                                                $isLocked = $fichiers->isNotEmpty() && $fichiers->every(fn ($f) => $f->is_locked);
+                                                $isInvalid = $fichiers->contains(fn ($f) => $f->is_valid === false);
+                                                $isStamped = $fichiers->isNotEmpty() && $fichiers->every(fn ($f) => $f->is_stamped);
+                                                $canUpload = $req->canEdit()
+                                                    && ($multi ? $fichiers->count() < \App\Models\RequestType::MAX_FICHIERS : !$isLocked);
                                             @endphp
                                             <div class="list-group-item px-4 py-3"
                                                 style="
@@ -620,12 +709,43 @@
                                                                 class="d-block mb-1">{{ $type->description }}</small>
                                                         @endif
 
-                                                        {{-- Fichier --}}
-                                                        @if ($file)
+                                                        {{-- Plusieurs fichiers : un par versement --}}
+                                                        @if ($multi && $req->canEdit())
+                                                            <small class="d-block mb-1" style="color:var(--brand);">
+                                                                <i class="fas fa-layer-group"></i>
+                                                                Payé en plusieurs tranches ? Joignez un fichier par versement
+                                                                (jusqu'à {{ \App\Models\RequestType::MAX_FICHIERS }}).
+                                                            </small>
+                                                        @endif
+
+                                                        {{-- Pièce liée à la charte acceptée en ligne --}}
+                                                        @if ($type->estLaCharte() && \App\Services\ChartePdfService::disponible())
+                                                            <small class="d-block mb-1" style="color:#1E7B34;">
+                                                                <i class="fas fa-link"></i>
+                                                                Cette pièce est liée à la charte de bonne conduite que vous
+                                                                lisez et acceptez au moment de soumettre
+                                                                (<a href="{{ route('student.charte') }}" target="_blank" rel="noopener"
+                                                                    style="color:#1E7B34;font-weight:600;">lire la charte</a>).
+                                                                Après validation, vous recevrez votre exemplaire signé numériquement.
+                                                            </small>
+                                                        @endif
+
+                                                        {{-- Fichier(s) --}}
+                                                        @if ($fichiers->isNotEmpty())
+                                                          @foreach ($fichiers as $file)
+                                                            @php
+                                                                $canDl = $req->isValidated() && $file->is_stamped;
+                                                                $canDel = $req->canEdit() && !$file->is_locked;
+                                                            @endphp
                                                             <div class="d-flex align-items-center gap-2 p-2 rounded mt-1 piece-fichier"
                                                                 style="border:1px solid var(--line-mid);background:var(--surface-2);">
                                                                 <i
                                                                     class="fas {{ $file->isPdf() ? 'fa-file-pdf text-danger' : 'fa-file-image text-primary' }}"></i>
+                                                                @if ($multi)
+                                                                    <span class="badge bg-light text-dark border" style="font-size:10px;">
+                                                                        Versement {{ $loop->iteration }}
+                                                                    </span>
+                                                                @endif
                                                                 <span class="small piece-nom" style="color:var(--t1);"
                                                                     title="{{ $file->original_filename }}">
                                                                     {{ $file->original_filename }}
@@ -648,7 +768,7 @@
                                                                 @endif
 
                                                                 {{-- Supprimer --}}
-                                                                @if ($canUpload)
+                                                                @if ($canDel)
                                                                     <form method="POST"
                                                                         action="{{ route('student.requests.file.delete', $file) }}?tab={{ $key }}"
                                                                         class="d-inline js-ajax">
@@ -661,6 +781,17 @@
                                                                     </form>
                                                                 @endif
                                                             </div>
+
+                                                            {{-- Remarque de l'agent sur CE fichier --}}
+                                                            @if ($file->admin_comment)
+                                                                <div class="mt-2 p-2 rounded small d-flex align-items-start gap-2"
+                                                                    style="background:var(--amber-dim);border:1px solid rgba(245,158,11,.25);color:var(--amber);">
+                                                                    <i class="fas fa-comment-alt mt-1"
+                                                                        style="flex-shrink:0;"></i>
+                                                                    <span>{{ $file->admin_comment }}</span>
+                                                                </div>
+                                                            @endif
+                                                          @endforeach
                                                         @else
                                                             <div class="mt-1">
                                                                 @if ($canUpload)
@@ -677,25 +808,16 @@
                                                                 @endif
                                                             </div>
                                                         @endif
-
-                                                        {{-- Remarque admin --}}
-                                                        @if ($file?->admin_comment)
-                                                            <div class="mt-2 p-2 rounded small d-flex align-items-start gap-2"
-                                                                style="background:var(--amber-dim);border:1px solid rgba(245,158,11,.25);color:var(--amber);">
-                                                                <i class="fas fa-comment-alt mt-1"
-                                                                    style="flex-shrink:0;"></i>
-                                                                <span>{{ $file->admin_comment }}</span>
-                                                            </div>
-                                                        @endif
                                                     </div>
 
-                                                    {{-- Bouton upload --}}
+                                                    {{-- Bouton upload (ajout d'un versement si plusieurs fichiers) --}}
                                                     @if ($canUpload)
                                                         <div class="flex-shrink-0">
                                                             <button type="button" class="btn btn-sm btn-primary"
                                                                 data-bs-toggle="modal"
-                                                                data-bs-target="#up-{{ $key }}-{{ $type->id }}">
-                                                                <i class="fas fa-upload"></i>
+                                                                data-bs-target="#up-{{ $key }}-{{ $type->id }}"
+                                                                @if ($multi && $fichiers->isNotEmpty()) title="Ajouter un versement" @endif>
+                                                                <i class="fas {{ $multi && $fichiers->isNotEmpty() ? 'fa-plus' : 'fa-upload' }}"></i>
                                                             </button>
                                                         </div>
                                                     @endif
@@ -1063,9 +1185,9 @@
                     </div>{{-- /col principale --}}
 
                     {{-- ═══ Colonne droite ═══ --}}
-                    <div class="col-lg-4">
+                    <div class="col-lg-4 dash-aside">
                         @if ($req && $req->canEdit())
-                            <div class="card sticky-top" style="top:80px;">
+                            <div class="card sticky-top" style="top:80px;scroll-margin-top:80px;" id="soumettre-{{ $req->id }}">
                                 <div class="card-header bg-{{ $catColors[$key] ?? 'primary' }} text-white">
                                     <h6 class="mb-0"><i class="fas fa-paper-plane"></i> Soumettre</h6>
                                 </div>
@@ -1173,6 +1295,39 @@
                                                         </label>
                                                     </div>
                                                 </div>
+
+                                                @if (\App\Services\ChartePdfService::disponible())
+                                                    {{-- Charte de bonne conduite : à lire, puis à accepter --}}
+                                                    <div class="p-3 rounded mb-3"
+                                                        style="background:var(--surface-2);border:1px solid var(--line);">
+                                                        <div class="small mb-2" style="color:var(--t2);">
+                                                            <i class="fas fa-scale-balanced"></i>
+                                                            <strong style="color:var(--t1);">Charte de bonne conduite</strong>
+                                                        </div>
+                                                        <p class="small mb-2" style="color:var(--t2);">
+                                                            J'ai lu la charte de bonne conduite de l'étudiant de
+                                                            l'Université de Kara et je m'engage à m'y conformer.
+                                                        </p>
+                                                        <a href="{{ route('student.charte') }}" target="_blank" rel="noopener"
+                                                            class="charte-lien mb-2" style="color:var(--brand);">
+                                                            <i class="fas fa-file-pdf"></i> Lire la charte (PDF)
+                                                            <i class="fas fa-arrow-up-right-from-square" style="font-size:10px;"></i>
+                                                        </a>
+                                                        <div class="form-check">
+                                                            <input class="form-check-input" type="checkbox" name="charte"
+                                                                value="1" id="charte-{{ $req->id }}"
+                                                                onchange="ukMajSoumission({{ $req->id }});">
+                                                            <label class="form-check-label small" for="charte-{{ $req->id }}"
+                                                                style="color:var(--t1);">
+                                                                J'accepte la charte
+                                                            </label>
+                                                        </div>
+                                                        <small class="d-block mt-2" style="color:var(--t3);font-size:11.5px;">
+                                                            Après validation, vous recevrez votre charte signée
+                                                            numériquement, avec un cachet à votre nom.
+                                                        </small>
+                                                    </div>
+                                                @endif
                                             @endif
                                             <button type="submit" id="submitBtn-{{ $req->id }}"
                                                 class="btn btn-{{ $catColors[$key] ?? 'primary' }} w-100"
@@ -1237,7 +1392,8 @@
         @if ($ar)
             @foreach ($types as $type)
                 @php $f = $ar->fileForType($type); @endphp
-                @if (!$f || !$f->is_locked)
+                {{-- Plusieurs fichiers : un versement s'ajoute même si les précédents sont verrouillés --}}
+                @if ($type->plusieursFichiers() || !$f || !$f->is_locked)
                     <div class="modal fade" id="up-{{ $key }}-{{ $type->id }}" tabindex="-1">
                         <div class="modal-dialog">
                             <div class="modal-content">
@@ -1274,10 +1430,31 @@
                                                 <i class="fas fa-info-circle"></i> {{ $type->description }}
                                             </div>
                                         @endif
+                                        @if ($type->plusieursFichiers() && $f)
+                                            <div class="alert alert-light border small py-2 mb-3">
+                                                <i class="fas fa-layer-group"></i>
+                                                Ce fichier s'ajoute aux versements déjà joints, il ne les remplace pas.
+                                            </div>
+                                        @endif
+                                        @if ($type->plusieursFichiers())
+                                            {{-- Paiement en tranches : plusieurs PDF d'un coup (Ctrl ou Maj pour en choisir plusieurs) --}}
+                                            <label class="form-label" style="color:var(--t2);">
+                                                Sélectionner un ou plusieurs fichiers
+                                            </label>
+                                            <input type="file" class="form-control" name="fichiers[]" multiple
+                                                accept="{{ $type->has_stamp && $key === 'depot' ? '.pdf' : '.pdf,.jpg,.jpeg,.png' }}"
+                                                required>
+                                            <small style="color:var(--brand);" class="mt-1 d-block">
+                                                <i class="fas fa-layer-group"></i>
+                                                Un fichier par versement, jusqu'à {{ \App\Models\RequestType::MAX_FICHIERS }} en tout.
+                                                Maintenez Ctrl pour en sélectionner plusieurs.
+                                            </small>
+                                        @else
                                         <label class="form-label" style="color:var(--t2);">Sélectionner le fichier</label>
                                         <input type="file" class="form-control" name="file"
                                             accept="{{ $type->has_stamp && $key === 'depot' ? '.pdf' : '.pdf,.jpg,.jpeg,.png' }}"
                                             required>
+                                        @endif
                                         <small style="color:var(--t2);" class="mt-1 d-block">
                                             {{ $type->has_stamp && $key === 'depot' ? 'PDF uniquement (requis pour le tamponnage)' : 'PDF, JPG, PNG — Max 5 Mo' }}
                                         </small>
@@ -1304,7 +1481,8 @@
 @section('js')
     <script>
         /* Le bouton « Soumettre » ne s'ouvre que lorsque tout ce qui engage
-           l'usager est coché : l'engagement de dépôt, et chaque pièce qu'il
+           l'usager est coché : l'engagement de dépôt, la charte de bonne
+           conduite, et chaque pièce qu'il
            choisit de fournir plus tard. Le serveur revérifie de son côté ;
            ceci évite seulement un aller-retour pour rien. */
         function ukMajSoumission(id) {
@@ -1313,7 +1491,8 @@
             if (!form || !btn) return;
 
             var engagement = form.querySelector('input[name="engagement"]');
-            var pret = !engagement || engagement.checked;
+            var charte = form.querySelector('input[name="charte"]');
+            var pret = (!engagement || engagement.checked) && (!charte || charte.checked);
 
             form.querySelectorAll('input[name="derogations[]"]').forEach(function(c) {
                 if (!c.checked) pret = false;

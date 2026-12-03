@@ -132,6 +132,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('/requests/file/{file}', [StudentRequestController::class, 'deleteFile'])
             ->middleware('throttle:30,1')->name('requests.file.delete');
         Route::get('/requests/file/{file}/download', [StudentRequestController::class, 'downloadFile'])->name('requests.file.download');
+        // Charte de bonne conduite : à lire avant de soumettre, puis remise acceptée
+        Route::get('/charte', [StudentRequestController::class, 'charte'])->name('charte');
+        Route::get('/requests/{studentRequest}/charte', [StudentRequestController::class, 'charteAcceptee'])
+            ->middleware('throttle:30,1')->name('requests.charte');
         // Frais de dossier : déclaration du versement par l'étudiant
         Route::post('/paiements/{paiement}/declarer', [StudentRequestController::class, 'declarerPaiement'])
             ->middleware(['throttle:10,1', 'module:payments.enabled'])->name('paiements.declarer');
@@ -366,5 +370,6 @@ Route::middleware('auth')->group(function () {
             ->post('/requests/{studentRequest}/reopen', [AdminRequestController::class, 'reopen'])->name('requests.reopen');
         Route::get('/requests/file/{file}/preview', [AdminRequestController::class, 'previewFile'])->name('requests.file.preview');
         Route::get('/requests/file/{file}/download', [AdminRequestController::class, 'downloadFile'])->name('requests.file.download');
+        Route::get('/requests/{studentRequest}/charte', [AdminRequestController::class, 'charteAcceptee'])->name('requests.charte');
     });
 });

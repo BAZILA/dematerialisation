@@ -217,6 +217,18 @@
                 </label>
             </div>
 
+            {{-- Plusieurs fichiers (dépôt) : paiement en tranches --}}
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" name="plusieurs_fichiers" value="1"
+                    id="multi-{{ $item?->id ?? 'new' }}"
+                    {{ old('plusieurs_fichiers', $item?->plusieurs_fichiers ?? false) ? 'checked' : '' }}>
+                <label class="form-check-label" for="multi-{{ $item?->id ?? 'new' }}">
+                    <strong>Plusieurs fichiers</strong>
+                    <br><small class="text-muted ">Un fichier par versement (paiement en tranches), jusqu'à
+                        {{ \App\Models\RequestType::MAX_FICHIERS }}. Dépôt uniquement.</small>
+                </label>
+            </div>
+
             {{-- Actif (modification seulement) --}}
             @if ($item)
                 <div class="form-check form-switch">

@@ -15,6 +15,7 @@ class StudentRequest extends Model
         'annee_academique_id',
         'semestre',
         'engagement_accepte',   // « Lu et approuvé » confirmé avant soumission
+        'charte_acceptee_at',   // charte de bonne conduite acceptée en ligne
         'category',
         'status',
         'version',
@@ -40,6 +41,7 @@ class StudentRequest extends Model
         'validated_at' => 'datetime',
         'rendez_vous_at' => 'datetime',
         'engagement_accepte' => 'boolean',
+        'charte_acceptee_at' => 'datetime',
     ];
 
     /** Saison d'un semestre : 1/3/5 = Harmattan, 2/4/6 = Mousson. */
@@ -116,6 +118,18 @@ class StudentRequest extends Model
     public function fileForType(RequestType $type): ?RequestFile
     {
         return $this->files->firstWhere('request_type_id', $type->id);
+    }
+
+    /**
+     * Tous les fichiers d'une pièce, du plus ancien au plus récent. Une
+     * pièce n'en a qu'un, sauf celles qui en acceptent plusieurs (paiement
+     * en tranches : un PDF par versement).
+     *
+     * @return \Illuminate\Support\Collection<int,RequestFile>
+     */
+    public function fichiersPour(RequestType $type): \Illuminate\Support\Collection
+    {
+        return $this->files->where('request_type_id', $type->id)->sortBy('id')->values();
     }
 
     /* --- Derogations : pieces obligatoires differees --- */

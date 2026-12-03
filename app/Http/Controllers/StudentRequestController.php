@@ -85,10 +85,18 @@ class StudentRequestController extends Controller
 
     public function uploadFile(Request $request)
     {
+        /* Un fichier (« file »), ou plusieurs d'un coup (« fichiers[] »)
+           pour une pièce qui en accepte plusieurs : paiement en tranches. */
         $request->validate([
             'student_request_id' => 'required|exists:student_requests,id',
             'request_type_id' => 'required|exists:request_types,id',
-            'file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
+            'file' => 'required_without:fichiers|file|mimes:pdf,jpg,jpeg,png|max:5120',
+            'fichiers' => 'required_without:file|array|min:1|max:' . RequestType::MAX_FICHIERS,
+            'fichiers.*' => 'file|mimes:pdf,jpg,jpeg,png|max:5120',
+        ], [
+            'fichiers.max' => 'Au plus :max fichiers à la fois.',
+            'fichiers.*.max' => 'Chaque fichier doit faire moins de 5 Mo.',
+            'fichiers.*.mimes' => 'Seuls les fichiers PDF, JPG et PNG sont admis.',
         ]);
 
         $sr = StudentRequest::findOrFail($request->student_request_id);
@@ -110,39 +118,76 @@ class StudentRequestController extends Controller
                 "Cette pièce n'est pas attendue pour ce dossier.", $tab);
         }
 
-        $existing = $sr->files()->where('request_type_id', $type->id)->first();
+        $envois = array_values(array_filter((array) ($request->file('fichiers') ?: [$request->file('file')])));
+        $multi = $type->plusieursFichiers();
 
-        if ($existing?->is_locked) {
-            return $this->ajaxOrBack($request, false, "« {$type->label} » a été validé et ne peut plus être remplacé.", $tab);
-        }
-
-        if ($existing) {
-            $this->effacerFichiers($existing);
-            $existing->delete();
-        }
-
-        $file = $request->file('file');
-
-        // Le type est lu dans le CONTENU du fichier, pas dans son nom.
-        if (\App\Support\FichierSur::type($file) === null) {
+        if (!$multi && count($envois) > 1) {
             return $this->ajaxOrBack($request, false,
-                'Format non accepté : seuls les fichiers PDF, JPG et PNG sont admis.', $tab);
+                "« {$type->label} » n'accepte qu'un seul fichier.", $tab);
         }
 
-        // Nom de stockage assaini, extension tirée du contenu : jamais le
-        // nom client brut dans un chemin, jamais son extension sur parole.
-        $storedName = \App\Support\FichierSur::nomDeStockage($file);
-        $path = $file->storeAs('requests/' . $sr->id, $storedName, 'local');
+        /* Tout est vérifié AVANT d'écrire quoi que ce soit : un envoi refusé
+           ne doit ni effacer la pièce déjà en place, ni laisser la moitié
+           d'une sélection enregistrée. Le type est lu dans le CONTENU du
+           fichier, pas dans son nom. */
+        foreach ($envois as $f) {
+            if (\App\Support\FichierSur::type($f) === null) {
+                return $this->ajaxOrBack($request, false,
+                    'Format non accepté (' . \App\Support\FichierSur::nomOriginal($f) . ') : '
+                    . 'seuls les fichiers PDF, JPG et PNG sont admis.', $tab);
+            }
+        }
 
-        RequestFile::create([
-            'student_request_id' => $sr->id,
-            'request_type_id' => $type->id,
-            'original_filename' => \App\Support\FichierSur::nomOriginal($file),
-            'stored_filename' => $storedName,
-            'file_path' => $path,
-            'mime_type' => $file->getMimeType(),
-            'file_size' => $file->getSize(),
-        ]);
+        if ($multi) {
+            /* Pièce à plusieurs fichiers : chaque envoi AJOUTE des versements,
+               jusqu'au plafond ; aucun n'est remplacé. Un versement erroné se
+               supprime individuellement. */
+            $deja = $sr->files()->where('request_type_id', $type->id)->count();
+            $place = RequestType::MAX_FICHIERS - $deja;
+            if (count($envois) > $place) {
+                return $this->ajaxOrBack($request, false, $place > 0
+                    ? "« {$type->label} » : encore {$place} fichier(s) possible(s) sur "
+                        . RequestType::MAX_FICHIERS . ', vous en avez choisi ' . count($envois) . '.'
+                    : "« {$type->label} » compte déjà {$deja} fichiers, le maximum. "
+                        . "Supprimez-en un avant d'en ajouter un autre.", $tab);
+            }
+        } else {
+            $existing = $sr->files()->where('request_type_id', $type->id)->first();
+
+            if ($existing?->is_locked) {
+                return $this->ajaxOrBack($request, false, "« {$type->label} » a été validé et ne peut plus être remplacé.", $tab);
+            }
+
+            if ($existing) {
+                $this->effacerFichiers($existing);
+                $existing->delete();
+            }
+        }
+
+        foreach ($envois as $file) {
+            // Nom de stockage assaini, extension tirée du contenu : jamais le
+            // nom client brut dans un chemin, jamais son extension sur parole.
+            $storedName = \App\Support\FichierSur::nomDeStockage($file);
+            $path = $file->storeAs('requests/' . $sr->id, $storedName, 'local');
+
+            RequestFile::create([
+                'student_request_id' => $sr->id,
+                'request_type_id' => $type->id,
+                'original_filename' => \App\Support\FichierSur::nomOriginal($file),
+                'stored_filename' => $storedName,
+                'file_path' => $path,
+                'mime_type' => $file->getMimeType(),
+                'file_size' => $file->getSize(),
+            ]);
+        }
+
+        if ($multi) {
+            $n = $sr->files()->where('request_type_id', $type->id)->count();
+
+            return $this->ajaxOrBack($request, true, count($envois) > 1
+                ? "« {$type->label} » : " . count($envois) . " fichiers ajoutés ({$n} au total)."
+                : "« {$type->label} » : versement {$n} ajouté.", $tab);
+        }
 
         return $this->ajaxOrBack($request, true, "« {$type->label} » ajouté.", $tab);
     }
@@ -291,12 +336,27 @@ class StudentRequestController extends Controller
                 ->withErrors("Vous devez lire et accepter l'engagement avant de soumettre votre dépôt.");
         }
 
+        // … et la charte de bonne conduite, qu'il a pu ouvrir et lire
+        $charteExigee = $sr->category === 'depot' && \App\Services\ChartePdfService::disponible();
+        if ($charteExigee && !$request->boolean('charte')) {
+            return $this->tabRedirect($tab)
+                ->withErrors("Vous devez lire et accepter la charte de bonne conduite avant de soumettre votre dépôt.");
+        }
+
         $sr->update([
             'status' => 'soumis',
             'submitted_at' => now(),
             'version' => $sr->version + 1,
             'engagement_accepte' => $sr->category === 'depot' ? true : $sr->engagement_accepte,
+            // La première acceptation fait foi ; une resoumission ne la déplace pas
+            'charte_acceptee_at' => $charteExigee ? ($sr->charte_acceptee_at ?? now()) : $sr->charte_acceptee_at,
         ]);
+
+        if ($charteExigee && $sr->wasChanged('charte_acceptee_at')) {
+            \App\Models\AuditLog::record('depot.charte_acceptee', $sr,
+                'Charte de bonne conduite acceptée en ligne — ' . ($sr->student->full_name ?? '—')
+                    . " (demande #{$sr->id})");
+        }
 
         if ($retenus) {
             $libelles = \App\Models\RequestType::whereIn('id', $retenus)->pluck('label')->implode(', ');
@@ -314,6 +374,36 @@ class StudentRequestController extends Controller
         }
 
         return $this->tabRedirect($tab)->with('success', $msg);
+    }
+
+    /* ══════════════════════════════════════════════════
+     |  CHARTE DE BONNE CONDUITE
+     |  - vierge : à lire avant de soumettre ;
+     |  - acceptée : remise après validation, cachet à son nom.
+     ══════════════════════════════════════════════════ */
+    public function charte()
+    {
+        abort_unless(\App\Services\ChartePdfService::disponible(), 404, 'La charte est momentanément indisponible.');
+
+        return response()->file(\App\Services\ChartePdfService::chemin(), [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Charte-de-bonne-conduite-UK.pdf"',
+        ]);
+    }
+
+    public function charteAcceptee(StudentRequest $studentRequest)
+    {
+        $this->authorizeRequest($studentRequest);
+        abort_unless(\App\Services\ChartePdfService::delivrable($studentRequest), 404,
+            'Votre charte signée sera disponible après la validation de votre dossier.');
+
+        $pdf = app(\App\Services\ChartePdfService::class)->acceptee($studentRequest);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'
+                . \App\Services\ChartePdfService::nomFichier($studentRequest) . '"',
+        ]);
     }
 
     /* ══════════════════════════════════════════════════

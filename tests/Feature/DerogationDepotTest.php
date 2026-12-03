@@ -91,6 +91,7 @@ class DerogationDepotTest extends TestCase
         return $this->actingAs($user)->post('/student/requests/submit', [
             'student_request_id' => $sr->id,
             'engagement' => 1,
+            'charte' => 1,
             'derogations' => $derogations,
         ]);
     }

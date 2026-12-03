@@ -328,6 +328,25 @@ class AdminRequestController extends Controller
         return Storage::download($file->file_path, $file->original_filename);
     }
 
+    /** La charte acceptée par l'étudiant, telle qu'il la reçoit. */
+    public function charteAcceptee(Request $request, StudentRequest $studentRequest)
+    {
+        abort_unless($request->user()->canTreatCategory($studentRequest->category), 403,
+            "Vous n'êtes pas autorisé à traiter cette catégorie.");
+        abort_unless($request->user()->coversRequest($studentRequest), 403,
+            "Cette demande est hors de votre périmètre d'affectation.");
+        abort_unless(\App\Services\ChartePdfService::delivrable($studentRequest), 404,
+            "Aucune charte acceptée n'est disponible pour ce dossier.");
+
+        $pdf = app(\App\Services\ChartePdfService::class)->acceptee($studentRequest);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'
+                . \App\Services\ChartePdfService::nomFichier($studentRequest) . '"',
+        ]);
+    }
+
     /** Un agent ne peut accéder qu'aux pièces des demandes de son périmètre et de l'année de contexte. */
     /**
      * Notifie l'étudiant d'un changement d'état de son dossier.

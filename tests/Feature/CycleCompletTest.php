@@ -153,7 +153,7 @@ class CycleCompletTest extends TestCase
 
         // 3. Soumission
         $this->actingAs($usager)->post('/student/requests/submit', [
-            'student_request_id' => $dossier->id, 'engagement' => 1,
+            'student_request_id' => $dossier->id, 'engagement' => 1, 'charte' => 1,
         ]);
         $this->assertSame('soumis', $dossier->fresh()->status,
             "La soumission ne passe pas pour « {$categorie} ».");
@@ -214,7 +214,7 @@ class CycleCompletTest extends TestCase
 
         // Aucune pièce déposée
         $this->actingAs($usager)->post('/student/requests/submit', [
-            'student_request_id' => $dossier->id, 'engagement' => 1,
+            'student_request_id' => $dossier->id, 'engagement' => 1, 'charte' => 1,
         ])->assertSessionHasErrors();
 
         $this->assertSame('brouillon', $dossier->fresh()->status,
@@ -252,7 +252,7 @@ class CycleCompletTest extends TestCase
         $this->annee = null;
 
         $this->actingAs($usager)->post('/student/requests/submit', [
-            'student_request_id' => $dossier->id, 'engagement' => 1,
+            'student_request_id' => $dossier->id, 'engagement' => 1, 'charte' => 1,
         ]);
 
         $this->assertSame('soumis', $dossier->fresh()->status,

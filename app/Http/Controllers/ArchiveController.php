@@ -233,6 +233,12 @@ class ArchiveController extends Controller
         $prefix = $f->is_stamped ? 'TAMPONNE_' : '';
         $label  = Str::slug($f->requestType->label ?? 'document');
 
+        // Plusieurs versements d'une même pièce : sans suffixe, ils porteraient
+        // le même nom et le dernier écraserait les autres dans l'archive.
+        if ($f->requestType?->plusieursFichiers()) {
+            $label .= '-' . $f->id;
+        }
+
         return $prefix . $label . '.' . pathinfo($f->original_filename, PATHINFO_EXTENSION);
     }
 

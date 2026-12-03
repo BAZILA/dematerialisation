@@ -160,7 +160,14 @@
                 </div>
                 <div class="list-group list-group-flush">
                     @foreach ($types as $type)
-                        @php $file = $studentRequest->fileForType($type); @endphp
+                        @php
+                            /* Une ligne par fichier : une pièce en plusieurs versements
+                               (paiement en tranches) se contrôle fichier par fichier,
+                               chacun avec son « Correct » et son commentaire. */
+                            $lesFichiers = $studentRequest->fichiersPour($type);
+                            $nbFichiers = $lesFichiers->count();
+                        @endphp
+                        @foreach ($nbFichiers ? $lesFichiers : collect([null]) as $file)
                         <div class="list-group-item px-4 py-3"
                             style="{{ $file && $file->is_valid === false ? 'background:rgba(244,63,94,.07);' : ($file && $file->is_valid ? 'background:rgba(16,201,122,.06);' : '') }}">
 
@@ -183,6 +190,11 @@
                                     <div class="fw-semibold mb-1 d-flex align-items-center gap-2 flex-wrap"
                                         style="color:var(--t1);">
                                         {{ $type->label }}
+                                        @if ($nbFichiers > 1)
+                                            <span class="badge bg-light text-dark border small">
+                                                Versement {{ $loop->iteration }} / {{ $nbFichiers }}
+                                            </span>
+                                        @endif
                                         @if ($type->is_required)
                                             <span class="badge bg-danger small">Obligatoire</span>
                                         @endif
@@ -266,6 +278,7 @@
                                 </div>
                             @endif
                         </div>
+                        @endforeach
                     @endforeach
                 </div>
             </div>
@@ -440,6 +453,17 @@
                                 Le {{ $studentRequest->validated_at->format('d/m/Y à H:i') }}
                             </small>
                         @endif
+                        @if (\App\Services\ChartePdfService::delivrable($studentRequest))
+                            <div class="mt-3">
+                                <a href="{{ route('admin.requests.charte', $studentRequest) }}" target="_blank" rel="noopener"
+                                    class="btn btn-outline-success btn-sm">
+                                    <i class="fas fa-file-signature"></i> Charte signée de l'étudiant
+                                </a>
+                                <div class="small mt-1" style="color:var(--t3);">
+                                    Acceptée en ligne le {{ $studentRequest->charte_acceptee_at->format('d/m/Y à H:i') }}
+                                </div>
+                            </div>
+                        @endif
                         @if (!$isDepot && $studentRequest->rendez_vous_at)
                             <div class="mt-3 p-3 rounded text-start"
                                 style="background:rgba(16,201,122,.08);border:1px solid rgba(16,201,122,.2);">
@@ -532,7 +556,7 @@
 
     {{-- ══════════════ Modals aperçu fichiers ══════════════ --}}
     @foreach ($types as $type)
-        @php $file = $studentRequest->fileForType($type); @endphp
+      @foreach ($studentRequest->fichiersPour($type) as $file)
         @if ($file)
             <div class="modal fade" id="preview{{ $file->id }}" tabindex="-1">
                 <div class="modal-dialog modal-xl modal-dialog-centered">
@@ -567,6 +591,7 @@
                 </div>
             </div>
         @endif
+      @endforeach
     @endforeach
 
 @endsection

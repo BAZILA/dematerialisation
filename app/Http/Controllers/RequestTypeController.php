@@ -238,6 +238,7 @@ class RequestTypeController extends Controller
             'derogation_possible' => 'nullable|boolean',
             'has_stamp' => 'nullable|boolean',
             'fills_verso' => 'nullable|boolean',
+            'plusieurs_fichiers' => 'nullable|boolean',
             'order' => 'nullable|integer|min:0',
             'portee' => 'nullable|in:commune,specifique',
             'parcours_ids' => 'nullable|array',
@@ -262,6 +263,8 @@ class RequestTypeController extends Controller
                 && $request->boolean('derogation_possible'),
             'has_stamp' => $request->boolean('has_stamp'),
             'fills_verso' => $request->boolean('fills_verso'),
+            // Un fichier par versement : n'a de sens que pour le depot
+            'plusieurs_fichiers' => $data['category'] === 'depot' && $request->boolean('plusieurs_fichiers'),
             'is_active' => true,
             'order' => $data['order'] ?? 99,
         ]);
@@ -285,6 +288,7 @@ class RequestTypeController extends Controller
             'derogation_possible' => 'nullable|boolean',
             'has_stamp' => 'nullable|boolean',
             'fills_verso' => 'nullable|boolean',
+            'plusieurs_fichiers' => 'nullable|boolean',
             'is_active' => 'nullable|boolean',
             'order' => 'nullable|integer|min:0',
             'portee' => 'nullable|in:commune,specifique',
@@ -313,6 +317,8 @@ class RequestTypeController extends Controller
                 && $request->boolean('derogation_possible'),
             'has_stamp' => $request->boolean('has_stamp'),
             'fills_verso' => $request->boolean('fills_verso'),
+            // Un fichier par versement : n'a de sens que pour le depot
+            'plusieurs_fichiers' => $data['category'] === 'depot' && $request->boolean('plusieurs_fichiers'),
             'is_active' => $request->boolean('is_active'),
             'order' => $data['order'] ?? $requestType->order,
         ]);

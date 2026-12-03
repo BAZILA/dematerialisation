@@ -19,6 +19,7 @@ class RequestType extends Model
         'is_active',
         'has_stamp',      // tamponné automatiquement à la validation
         'fills_verso',    // fiche dont le verso est rempli automatiquement
+        'plusieurs_fichiers', // un fichier par versement (paiement en tranches)
         'order',
     ];
 
@@ -28,7 +29,28 @@ class RequestType extends Model
         'has_stamp'   => 'boolean',
         'fills_verso' => 'boolean',
         'derogation_possible' => 'boolean',
+        'plusieurs_fichiers' => 'boolean',
     ];
+
+    /** Plafond de fichiers pour une pièce qui en accepte plusieurs. */
+    public const MAX_FICHIERS = 6;
+
+    /**
+     * La pièce accepte-t-elle plusieurs fichiers ? (ex. fiche de paiement
+     * réglée en plusieurs tranches : un PDF par versement.) Réservé au
+     * dépôt : les autres procédures n'affichent qu'un fichier par pièce.
+     */
+    public function plusieursFichiers(): bool
+    {
+        return (bool) $this->plusieurs_fichiers && $this->category === 'depot';
+    }
+
+    /** La pièce « Charte de bonne conduite », liée à la charte acceptée en ligne. */
+    public function estLaCharte(): bool
+    {
+        return $this->category === 'depot'
+            && str_contains(\Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii((string) $this->label)), 'charte');
+    }
 
     /* ── Catégories = procédures (dynamiques, gérables depuis l'interface) ── */
 
