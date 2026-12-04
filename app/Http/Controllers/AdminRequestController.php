@@ -63,9 +63,12 @@ class AdminRequestController extends Controller
                 WHEN 'validé'        THEN 3
                 WHEN 'rejeté'        THEN 4
                 ELSE 5 END")
-            /* Dans chaque statut, la plus ANCIENNE d'abord : on traite les
-               demandes dans l'ordre d'arrivée. Un brouillon, jamais soumis,
-               se range à sa date de création. */
+            /* Validés : du plus récemment validé au plus ancien (l'expression
+               vaut NULL pour les autres statuts, sans effet sur eux). */
+            ->orderByRaw("CASE WHEN status = 'validé' THEN validated_at END DESC")
+            /* Dans les autres statuts, la plus ANCIENNE d'abord : on traite
+               les demandes dans l'ordre d'arrivée. Un brouillon, jamais
+               soumis, se range à sa date de création. */
             ->orderByRaw('COALESCE(submitted_at, created_at) ASC')
             ->orderBy('id')
             ->paginate(Setting::perPage())

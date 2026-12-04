@@ -330,6 +330,17 @@ class StudentRequestController extends Controller
             );
         }
 
+        // Une pièce renvoyée « à corriger » doit avoir été remplacée (ou retirée)
+        $aCorriger = $sr->piecesACorriger();
+        if ($aCorriger->isNotEmpty()) {
+            $noms = $aCorriger->pluck('label')->implode(', ');
+
+            return $this->tabRedirect($tab)->withErrors(
+                "Pièce(s) à corriger pas encore remplacée(s) : {$noms}. "
+                . "Chargez le fichier corrigé (ou supprimez le fichier refusé) avant de soumettre à nouveau."
+            );
+        }
+
         // Pour un dépôt : l'étudiant doit avoir confirmé l'engagement (« Lu et approuvé »)
         if ($sr->category === 'depot' && !$request->boolean('engagement')) {
             return $this->tabRedirect($tab)

@@ -188,6 +188,8 @@ class ControleSansValidationTest extends TestCase
         \App\Models\Periode::updateOrCreate(['annee_academique_id' => $sr->annee_academique_id, 'operation' => 'depot',
             'grade' => null, 'parcours_id' => null], ['is_open' => true]);
         AnneeAcademique::flushMemo();
+        // L'étudiant remplace la pièce renvoyée (sinon la resoumission est refusée)
+        $b->fresh()->update(['is_valid' => null]);
         $this->actingAs($etudiant)->post('/student/requests/submit',
             ['student_request_id' => $sr->id, 'engagement' => 1, 'charte' => 1]);
         $this->assertSame('soumis', $sr->fresh()->status);

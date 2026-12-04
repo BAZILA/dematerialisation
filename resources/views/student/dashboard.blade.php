@@ -29,7 +29,13 @@
 
         /* Avancement des pièces : en tête de colonne, visible sans défiler,
            surtout sur téléphone où la carte « Soumettre » passe tout en bas. */
-        .avancement { background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; }
+        /* Fixé sous la barre du haut (66 px) : il reste sous les yeux pendant
+           que l'étudiant descend charger ses pièces, sur mobile comme sur PC. */
+        .avancement { background: var(--surface); border: 1px solid var(--line); padding: 12px 16px;
+            position: sticky; top: 74px; z-index: 20; box-shadow: 0 6px 18px rgba(15, 23, 42, .10); }
+        @media (max-width: 575.98px) {
+            .avancement { top: 70px; padding: 10px 12px; }
+        }
         .avancement-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; color: var(--t2); }
         .avancement-tete strong { color: var(--t1); }
         .avancement-pct { font: 700 15px/1 var(--font-head, inherit); color: var(--brand); font-variant-numeric: tabular-nums; }
@@ -328,10 +334,11 @@
                         @if ($req && $req->canEdit())
                             @php
                                 $requises = $types->where('is_required', true);
-                                $chargees = $requises->filter(function ($t) use ($req) {
-                                    $f = $req->fileForType($t);
-                                    return $f && $f->is_valid !== false;
-                                })->count();
+                                // Une pièce renvoyée à corriger ne compte qu'une fois remplacée
+                                $idsAvCorriger = $req->piecesACorriger()->pluck('id')->all();
+                                $chargees = $requises->filter(
+                                    fn ($t) => $req->fileForType($t) && !in_array($t->id, $idsAvCorriger, true)
+                                )->count();
                                 $pct = $requises->count() ? (int) floor($chargees * 100 / $requises->count()) : 100;
                             @endphp
                             @if ($requises->isNotEmpty())
@@ -1214,7 +1221,10 @@
                                             ->reject(fn ($t) => in_array($t->id, $idsDerogeables, true))
                                             ->values();
                                         $dejaEngagees = $req->derogationsEnCours()->pluck('request_type_id')->all();
-                                        $allOk = $bloquantes->isEmpty();
+                                        // Pièces renvoyées à corriger et pas encore remplacées : elles bloquent aussi
+                                        $aCorriger = $req->piecesACorriger();
+                                        $idsACorriger = $aCorriger->pluck('id')->all();
+                                        $allOk = $bloquantes->isEmpty() && $aCorriger->isEmpty();
                                     @endphp
                                     <ul class="list-unstyled mb-3">
                                         @foreach ($types->where('is_required', true) as $dt)
@@ -1223,7 +1233,10 @@
                                                 $reportable = !$f && in_array($dt->id, $idsDerogeables, true);
                                             @endphp
                                             <li class="d-flex align-items-center gap-2 mb-2">
-                                                @if ($f)
+                                                @if ($f && in_array($dt->id, $idsACorriger, true))
+                                                    <i class="fas fa-rotate small" style="color:#C0392B;"
+                                                        title="À corriger : remplacez le fichier"></i>
+                                                @elseif ($f)
                                                     <i class="fas fa-check-circle text-success small"></i>
                                                 @elseif ($reportable)
                                                     <i class="fas fa-clock small" style="color:var(--amber);"
@@ -1241,12 +1254,23 @@
                                         @endforeach
                                     </ul>
                                     @if (!$allOk)
-                                        <p class="small mb-2" style="color:var(--amber);">
-                                            <i class="fas fa-exclamation-triangle"></i>
-                                            Pièces encore exigées :
-                                            <strong
-                                                style="color:var(--t1);">{{ $bloquantes->pluck('label')->implode(', ') }}</strong>
-                                        </p>
+                                        @if ($bloquantes->isNotEmpty())
+                                            <p class="small mb-2" style="color:var(--amber);">
+                                                <i class="fas fa-exclamation-triangle"></i>
+                                                Pièces encore exigées :
+                                                <strong
+                                                    style="color:var(--t1);">{{ $bloquantes->pluck('label')->implode(', ') }}</strong>
+                                            </p>
+                                        @endif
+                                        @if ($aCorriger->isNotEmpty())
+                                            <p class="small mb-2" style="color:#C0392B;">
+                                                <i class="fas fa-rotate"></i>
+                                                À corriger avant de soumettre à nouveau :
+                                                <strong style="color:var(--t1);">{{ $aCorriger->pluck('label')->implode(', ') }}</strong>
+                                                <span class="d-block" style="color:var(--t2);">Remplacez le fichier signalé
+                                                    (ou supprimez-le s'il était en trop).</span>
+                                            </p>
+                                        @endif
                                         <button class="btn btn-secondary w-100" disabled>
                                             <i class="fas fa-lock"></i> Soumettre
                                         </button>

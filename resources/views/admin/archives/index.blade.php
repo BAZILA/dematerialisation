@@ -166,7 +166,8 @@
                                 </td>
                                 <td><span class="badge" style="background:var(--em-dim,#e8eefb);color:var(--brand,#1A56A8);">{{ $d->anneeAcademique?->libelle ?? '—' }}</span></td>
                                 <td><span class="badge bg-secondary">{{ \App\Models\Parcours::libelleNiveau($d->semestre, $d->parcours?->grade) ?? '—' }}</span></td>
-                                <td>
+                                {{-- Pièces, tamponnées et dues sur UNE seule ligne --}}
+                                <td style="white-space:nowrap;">
                                     <span class="badge bg-secondary"><i class="fas fa-paperclip"></i> {{ $d->files->count() }}</span>
                                     @php $st = $d->files->where('is_stamped', true)->count(); @endphp
                                     @if ($st)<span class="badge bg-primary"><i class="fas fa-stamp"></i> {{ $st }}</span>@endif

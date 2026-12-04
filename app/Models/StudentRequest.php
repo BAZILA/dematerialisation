@@ -224,6 +224,27 @@ class StudentRequest extends Model
             ->values();
     }
 
+    /**
+     * Pièces renvoyées « à corriger » que l'étudiant n'a pas encore
+     * remplacées (ou supprimées, pour un versement en trop).
+     *
+     * Un fichier marqué à corriger reste présent : sans ce contrôle, il
+     * comptait comme « fourni » et le dossier repartait tel quel, sans que
+     * la pièce ait été touchée. Remplacer le fichier efface la marque (le
+     * nouveau fichier n'est pas encore jugé) ; c'est donc la marque qui
+     * dit s'il reste quelque chose à faire.
+     *
+     * @return \Illuminate\Support\Collection<int,RequestType>
+     */
+    public function piecesACorriger()
+    {
+        return $this->files()->with('requestType')->get()
+            ->filter(fn (RequestFile $f) => $f->is_valid === false && $f->requestType)
+            ->map(fn (RequestFile $f) => $f->requestType)
+            ->unique('id')
+            ->values();
+    }
+
     /** Pieces obligatoires absentes qui bloquent encore la soumission. */
     public function piecesBloquantes()
     {

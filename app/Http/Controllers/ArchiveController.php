@@ -73,8 +73,9 @@ class ArchiveController extends Controller
                     // Un dossier validé peut l'avoir été avec une pièce encore
                     // due : l'archive doit le dire, sinon elle ment.
                     'derogations.requestType'])
-            ->orderByDesc('annee_academique_id')
-            ->orderBy('parcours_id')->orderBy('semestre')
+            // Du plus récemment validé au plus ancien
+            ->orderByDesc('validated_at')
+            ->orderByDesc('id')
             ->paginate(\App\Models\Setting::perPage(25))->withQueryString();
 
         $facultes = Faculte::where('is_active', true)->orderBy('nom')->get();
