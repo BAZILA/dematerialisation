@@ -43,7 +43,7 @@ class AdminRequestController extends Controller
         }
 
         $query = StudentRequest::with('student.user', 'parcours.departement.faculte', 'files',
-            'derogations.requestType');
+            'derogations.requestType', 'verificateur');
 
         if ($category !== 'all') {
             $query->where('category', $category);
@@ -511,6 +511,61 @@ class AdminRequestController extends Controller
             ->with('success', $msg);
     }
 
+    /* ── Enregistrer le contrôle, sans décider ───────────────
+     |  L'agent annote les pièces (« Correct », commentaire) et enregistre.
+     |  Le statut ne bouge pas : le dossier reste en attente. Si toutes les
+     |  pièces sont correctes, il est marqué « Contrôlé » dans la liste,
+     |  pour que la validation se fasse ensuite en confiance.
+     ──────────────────────────────────────────────────────── */
+    public function enregistrerControle(Request $request, StudentRequest $studentRequest)
+    {
+        abort_unless($request->user()->canTreatCategory($studentRequest->category), 403,
+            "Vous n'êtes pas autorisé à traiter cette catégorie.");
+        abort_unless($request->user()->coversRequest($studentRequest), 403,
+            "Cette demande est hors de votre périmètre d'affectation.");
+
+        $request->validate([
+            'file_valid' => 'nullable|array',
+            'file_comments' => 'nullable|array',
+            'file_comments.*' => 'nullable|string|max:500',
+        ]);
+
+        if ($studentRequest->status !== 'soumis') {
+            return back()->withErrors("Seul un dossier en attente peut recevoir un contrôle.");
+        }
+
+        $fichiers = $studentRequest->files;
+        foreach ($fichiers as $file) {
+            $comment = trim((string) ($request->file_comments[$file->id] ?? ''));
+            $file->update([
+                // true = constaté correct ; null = pas encore constaté. Jamais
+                // false ici : « à corriger » ne se décide qu'en renvoyant le
+                // dossier, et l'étudiant le verrait comme une pièce refusée.
+                'is_valid' => isset($request->file_valid[$file->id]) ? true : null,
+                'admin_comment' => $comment !== '' ? $comment : null,
+            ]);
+        }
+
+        $corrects = $fichiers->filter(fn ($f) => isset($request->file_valid[$f->id]))->count();
+        $toutCorrect = $fichiers->isNotEmpty() && $corrects === $fichiers->count();
+
+        $studentRequest->update([
+            'verifie_at' => $toutCorrect ? now() : null,
+            'verifie_par' => $toutCorrect ? $request->user()->id : null,
+        ]);
+
+        \App\Models\AuditLog::record('demande.controle', $studentRequest,
+            "Contrôle enregistré sur la demande #{$studentRequest->id} ({$corrects}/{$fichiers->count()} pièce(s) correcte(s)) — "
+                . ($studentRequest->student->full_name ?? '—'),
+            ['corrects' => $corrects, 'total' => $fichiers->count(), 'tout_correct' => $toutCorrect]);
+
+        return redirect()->route('admin.requests.show', $studentRequest)->with('success', $toutCorrect
+            ? 'Contrôle enregistré : toutes les pièces sont correctes. Le dossier reste en attente de validation '
+                . 'et porte le signe « Contrôlé » dans la liste.'
+            : "Contrôle enregistré : {$corrects} pièce(s) sur {$fichiers->count()} marquée(s) correcte(s). "
+                . 'Le dossier reste en attente ; il sera marqué « Contrôlé » quand toutes le seront.');
+    }
+
     /* ── Renvoyer en correction (dépôt uniquement) ───────── */
 
     public function reject(Request $request, StudentRequest $studentRequest)
@@ -560,6 +615,9 @@ class AdminRequestController extends Controller
             'rejection_message' => $message,
             'validated_by' => Auth::id(),
             'validated_at' => now(),
+            // Le dossier va changer : l'ancien contrôle ne vaut plus
+            'verifie_at' => null,
+            'verifie_par' => null,
         ]);
 
         \App\Models\AuditLog::record('demande.correction', $studentRequest,
@@ -655,6 +713,8 @@ class AdminRequestController extends Controller
             'rejection_message' => $motif,
             'validated_at' => null,
             'validated_by' => Auth::id(),  // trace de l'agent qui a rouvert
+            'verifie_at' => null,
+            'verifie_par' => null,
         ]);
 
         \App\Models\AuditLog::record('demande.rouverte', $studentRequest,

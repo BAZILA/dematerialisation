@@ -359,6 +359,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/requests/{category?}', [AdminRequestController::class, 'index'])->name('requests.index');
         Route::get('/requests/detail/{studentRequest}', [AdminRequestController::class, 'show'])->name('requests.show');
         Route::post('/requests/{studentRequest}/validate', [AdminRequestController::class, 'validate'])->name('requests.validate');
+        // Enregistrer le contrôle des pièces, sans valider (signe « Contrôlé » dans la liste)
+        Route::post('/requests/{studentRequest}/controle', [AdminRequestController::class, 'enregistrerControle'])
+            ->name('requests.controle');
         // Levée d'une dérogation : la pièce promise est arrivée
         Route::post('/derogations/{derogation}/lever', [AdminRequestController::class, 'leverDerogation'])
             ->name('derogations.lever');

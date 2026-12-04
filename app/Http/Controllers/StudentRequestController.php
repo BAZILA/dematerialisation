@@ -347,6 +347,9 @@ class StudentRequestController extends Controller
             'status' => 'soumis',
             'submitted_at' => now(),
             'version' => $sr->version + 1,
+            // Pièces peut-être changées : un contrôle antérieur ne vaut plus
+            'verifie_at' => null,
+            'verifie_par' => null,
             'engagement_accepte' => $sr->category === 'depot' ? true : $sr->engagement_accepte,
             // La première acceptation fait foi ; une resoumission ne la déplace pas
             'charte_acceptee_at' => $charteExigee ? ($sr->charte_acceptee_at ?? now()) : $sr->charte_acceptee_at,

@@ -255,6 +255,7 @@
                                 <span class="badge bg-{{ $statusColors[$req->status] ?? 'secondary' }}">
                                     {{ $statusLabels[$req->status] ?? $req->status }}
                                 </span>
+                                @include('admin.partials._controle_badge', ['req' => $req])
                             </td>
                             <td class="text-center">
                                 <a href="{{ route('admin.requests.show', $req) }}" class="btn btn-sm btn-primary">

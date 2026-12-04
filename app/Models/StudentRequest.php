@@ -26,6 +26,8 @@ class StudentRequest extends Model
         'admin_comment',
         'rendez_vous_at',    // date de retrait physique (demandes non-dépôt)
         'rendez_vous_note',  // instructions de retrait
+        'verifie_at',        // contrôle enregistré : toutes les pièces correctes
+        'verifie_par',       // … par cet agent (sans valider)
     ];
 
     protected $casts = [
@@ -42,6 +44,8 @@ class StudentRequest extends Model
         'rendez_vous_at' => 'datetime',
         'engagement_accepte' => 'boolean',
         'charte_acceptee_at' => 'datetime',
+        'verifie_at' => 'datetime',
+        'verifie_par' => 'integer',
     ];
 
     /** Saison d'un semestre : 1/3/5 = Harmattan, 2/4/6 = Mousson. */
@@ -68,6 +72,18 @@ class StudentRequest extends Model
     public function validator(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'validated_by');
+    }
+
+    /** L'agent qui a enregistré le contrôle (« tout est correct »), sans valider. */
+    public function verificateur(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verifie_par');
+    }
+
+    /** Contrôlé correct, en attente de validation : le signe de la liste d'attente. */
+    public function estControle(): bool
+    {
+        return $this->status === 'soumis' && $this->verifie_at !== null;
     }
 
     public function parcours(): \Illuminate\Database\Eloquent\Relations\BelongsTo

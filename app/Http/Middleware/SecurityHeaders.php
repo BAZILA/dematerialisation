@@ -15,6 +15,16 @@ class SecurityHeaders
     {
         $response = $next($request);
 
+        /* « X-Powered-By: PHP/8.3.x » est ajouté par PHP lui-même, hors de
+           la réponse Laravel : il dévoile la version exacte du serveur et
+           permet de cibler ses failles connues. On le retire des deux côtés.
+           (Sur le serveur, « expose_php = Off » le couperait aussi pour les
+           scripts hors Laravel, mais il faut l'accès root pour le régler.) */
+        if (!headers_sent()) {
+            header_remove('X-Powered-By');
+        }
+        $response->headers->remove('X-Powered-By');
+
         $headers = [
             // Anti-clickjacking
             'X-Frame-Options' => 'SAMEORIGIN',

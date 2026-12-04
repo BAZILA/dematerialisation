@@ -23,3 +23,20 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# >>> UK-DEMAT : en-tetes de securite des fichiers statiques
+# Les CSS, images et polices sont servis par Apache sans passer par
+# Laravel : sans ce bloc, ils partaient sans aucun en-tete de securite
+# (releve par le scan OWASP ZAP du 03/12/2026). Inerte si mod_headers
+# n'est pas charge.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(css|js|map|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|txt)$">
+        Header set X-Content-Type-Options "nosniff"
+        Header set X-Frame-Options "SAMEORIGIN"
+        Header set Referrer-Policy "strict-origin-when-cross-origin"
+        Header set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Header set Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'"
+    </FilesMatch>
+    Header unset X-Powered-By
+</IfModule>
+# <<< UK-DEMAT

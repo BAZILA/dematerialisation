@@ -372,6 +372,34 @@
                     </div>
                     <div class="card-body">
 
+                        {{-- Enregistrer le contrôle, sans décider. Formulaire FRÈRE des
+                             autres (jamais imbriqué) : il ne fait qu'annoter les pièces. --}}
+                        <form method="POST" action="{{ route('admin.requests.controle', $studentRequest) }}"
+                            id="ctrlForm">
+                            @csrf
+                            <div id="hiddenCtrlData"></div>
+                            @if ($studentRequest->verifie_at)
+                                <div class="small mb-2 p-2"
+                                    style="background:#E6F4EC;border:1px solid #9FD3B0;color:#1E6B3A;">
+                                    <i class="fas fa-clipboard-check"></i>
+                                    <strong>Contrôlé : tout est correct</strong><br>
+                                    le {{ $studentRequest->verifie_at->format('d/m/Y à H:i') }}
+                                    @if ($studentRequest->verificateur)
+                                        par {{ $studentRequest->verificateur->staff_name }}
+                                    @endif
+                                </div>
+                            @endif
+                            <button type="button" class="btn btn-outline-success w-100" id="btnCtrl">
+                                <i class="fas fa-floppy-disk"></i> Enregistrer le contrôle
+                            </button>
+                            <small class="d-block mt-1" style="color:var(--t3);font-size:11.5px;">
+                                Garde les « Correct » et commentaires des pièces, sans valider.
+                                Toutes correctes : le dossier est signalé « Contrôlé » dans la liste.
+                            </small>
+                        </form>
+
+                        <hr>
+
                         {{-- Formulaire Valider --}}
                         <form method="POST" action="{{ route('admin.requests.validate', $studentRequest) }}"
                             id="valForm">
@@ -632,6 +660,12 @@
                     window.btnLoading(document.getElementById('btnVal'), 'Validation…');
                     document.getElementById('valForm').submit();
                 }
+            });
+
+            document.getElementById('btnCtrl')?.addEventListener('click', () => {
+                collectFiles(document.getElementById('hiddenCtrlData'));
+                window.btnLoading(document.getElementById('btnCtrl'), 'Enregistrement…');
+                document.getElementById('ctrlForm').submit();
             });
 
             document.getElementById('btnCorr')?.addEventListener('click', () => {

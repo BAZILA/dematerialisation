@@ -782,8 +782,10 @@
                                                                 @endif
                                                             </div>
 
-                                                            {{-- Remarque de l'agent sur CE fichier --}}
-                                                            @if ($file->admin_comment)
+                                                            {{-- Remarque de l'agent sur CE fichier. Pendant l'examen
+                                                                 (« En attente »), ce sont des notes de travail : elles
+                                                                 ne s'adressent à l'étudiant qu'une fois le dossier renvoyé. --}}
+                                                            @if ($file->admin_comment && !$req->isSubmitted())
                                                                 <div class="mt-2 p-2 rounded small d-flex align-items-start gap-2"
                                                                     style="background:var(--amber-dim);border:1px solid rgba(245,158,11,.25);color:var(--amber);">
                                                                     <i class="fas fa-comment-alt mt-1"

@@ -24,11 +24,24 @@ return Application::configure(basePath: dirname(__DIR__))
            Inactif en local et pendant les tests. */
         $middleware->trustHosts();
 
-        // En-têtes de sécurité sur toutes les réponses web + coupure
-        // immédiate des sessions dont le compte vient d'être désactivé
-        // ou dont le mot de passe a changé + mot de passe provisoire
+        /* En-têtes de sécurité sur TOUTES les réponses de l'application.
+           Ils n'étaient posés que dans le groupe « web » : une adresse sans
+           route (/sitemap.xml, /robots.txt, toute 404) n'y passe pas, et
+           repartait sans aucun en-tête, version de PHP comprise (relevé
+           par le scan OWASP ZAP du 03/12/2026). */
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+
+        // Pas de cookie XSRF-TOKEN : aucun script ne le lit (le jeton passe
+        // par @csrf ou l'en-tête X-CSRF-TOKEN), et un cookie lisible par
+        // JavaScript n'a pas lieu d'exister ici.
+        $middleware->web(replace: [
+            \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class
+                => \App\Http\Middleware\ValidateCsrfToken::class,
+        ]);
+
+        // Coupure immédiate des sessions dont le compte vient d'être
+        // désactivé ou dont le mot de passe a changé + mot de passe provisoire
         $middleware->web(append: [
-            \App\Http\Middleware\SecurityHeaders::class,
             \App\Http\Middleware\EnsureAccountActive::class,
             \App\Http\Middleware\SessionLieeAuMotDePasse::class,
             \App\Http\Middleware\ExigerChangementMotDePasse::class,
