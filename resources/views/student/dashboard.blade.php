@@ -151,6 +151,15 @@
         .dl-official { background:linear-gradient(135deg,#16a34a,#15803d); border:1px solid #15803d; color:#fff !important;
             box-shadow:0 3px 10px rgba(22,163,74,.35); transition:transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
         .dl-official:hover { transform:translateY(-1px); box-shadow:0 5px 16px rgba(22,163,74,.5); color:#fff !important; }
+
+        /* Fenêtre d'envoi : fichiers choisis un par un (mobile) et progression */
+        .up-liste:not(:empty) { margin-bottom:10px; display:flex; flex-direction:column; gap:6px; }
+        .up-ligne { display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--line); background:var(--surface); font-size:13px; }
+        .up-ligne > .fa-file-pdf { color:#C0392B; }
+        .up-nom { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--t1); }
+        .up-taille { color:var(--t3); white-space:nowrap; }
+        .up-retirer { border:0; background:none; color:#C0392B; padding:6px 8px; line-height:1; }
+        .up-ajout { padding:12px; border-style:dashed; }
     </style>
 @endsection
 
@@ -1412,7 +1421,11 @@
                                 </div>
                                 <form method="POST"
                                     action="{{ route('student.requests.file.upload') }}?tab={{ $key }}"
-                                    enctype="multipart/form-data" class="js-ajax" data-modal="up-{{ $key }}-{{ $type->id }}">
+                                    enctype="multipart/form-data" class="js-ajax" data-modal="up-{{ $key }}-{{ $type->id }}"
+                                    data-upload="{{ $type->plusieursFichiers() ? 'multi' : 'simple' }}"
+                                    data-restant="{{ $type->plusieursFichiers() ? max(0, \App\Models\RequestType::MAX_FICHIERS - $ar->fichiersPour($type)->count()) : 1 }}"
+                                    data-deja="{{ $type->plusieursFichiers() ? $ar->fichiersPour($type)->count() : 0 }}"
+                                    data-pdf-seul="{{ $type->has_stamp && $key === 'depot' ? 1 : 0 }}">
                                     @csrf
                                     <input type="hidden" name="student_request_id" value="{{ $ar->id }}">
                                     <input type="hidden" name="request_type_id" value="{{ $type->id }}">
@@ -1439,17 +1452,29 @@
                                             </div>
                                         @endif
                                         @if ($type->plusieursFichiers())
-                                            {{-- Paiement en tranches : plusieurs PDF d'un coup (Ctrl ou Maj pour en choisir plusieurs) --}}
+                                            {{-- Paiement en tranches. Sur mobile, le sélecteur ne permet souvent
+                                                 d'en choisir qu'un : on les ajoute donc UN PAR UN à une liste,
+                                                 et chacun part ensuite dans son propre envoi. --}}
+                                            @php $restant = max(0, \App\Models\RequestType::MAX_FICHIERS - $ar->fichiersPour($type)->count()); @endphp
                                             <label class="form-label" style="color:var(--t2);">
-                                                Sélectionner un ou plusieurs fichiers
+                                                Fichiers à joindre
                                             </label>
-                                            <input type="file" class="form-control" name="fichiers[]" multiple
-                                                accept="{{ $type->has_stamp && $key === 'depot' ? '.pdf' : '.pdf,.jpg,.jpeg,.png' }}"
-                                                required>
-                                            <small style="color:var(--brand);" class="mt-1 d-block">
+                                            <div class="up-liste" data-liste></div>
+                                            <label class="btn btn-outline-primary w-100 up-ajout mb-0" data-ajout
+                                                @if ($restant === 0) style="display:none;" @endif>
+                                                <i class="fas fa-plus"></i> <span data-ajout-texte>Choisir un fichier</span>
+                                                <input type="file" class="d-none" name="fichiers[]" multiple data-multi-input
+                                                    accept="{{ $type->has_stamp && $key === 'depot' ? '.pdf,application/pdf' : '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png' }}">
+                                            </label>
+                                            <small style="color:var(--brand);" class="mt-2 d-block">
                                                 <i class="fas fa-layer-group"></i>
-                                                Un fichier par versement, jusqu'à {{ \App\Models\RequestType::MAX_FICHIERS }} en tout.
-                                                Maintenez Ctrl pour en sélectionner plusieurs.
+                                                Un fichier par versement. Touchez « Ajouter un autre fichier » pour chaque reçu
+                                                (sur ordinateur, vous pouvez aussi en sélectionner plusieurs d'un coup).
+                                                @if ($restant > 0)
+                                                    Encore <strong>{{ $restant }}</strong> possible(s) sur {{ \App\Models\RequestType::MAX_FICHIERS }}.
+                                                @else
+                                                    <strong>Maximum de {{ \App\Models\RequestType::MAX_FICHIERS }} fichiers atteint</strong> : supprimez-en un pour en ajouter.
+                                                @endif
                                             </small>
                                         @else
                                         <label class="form-label" style="color:var(--t2);">Sélectionner le fichier</label>
@@ -1458,8 +1483,19 @@
                                             required>
                                         @endif
                                         <small style="color:var(--t2);" class="mt-1 d-block">
-                                            {{ $type->has_stamp && $key === 'depot' ? 'PDF uniquement (requis pour le tamponnage)' : 'PDF, JPG, PNG — Max 5 Mo' }}
+                                            {{ $type->has_stamp && $key === 'depot' ? 'PDF uniquement (requis pour le tamponnage)' : 'PDF, JPG, PNG' }} — 5 Mo maximum par fichier
                                         </small>
+                                        {{-- Progression de l'envoi, sur mobile comme sur ordinateur --}}
+                                        <div class="up-progress mt-3" data-progress style="display:none;" aria-live="polite">
+                                            <div class="d-flex justify-content-between gap-2 small mb-1" style="color:var(--t2);">
+                                                <span data-progress-texte style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Envoi…</span>
+                                                <strong data-progress-pct style="white-space:nowrap;">0 %</strong>
+                                            </div>
+                                            <div class="progress" style="height:8px;">
+                                                <div class="progress-bar progress-bar-striped progress-bar-animated" data-progress-barre
+                                                    role="progressbar" style="width:0%;"></div>
+                                            </div>
+                                        </div>
                                     </div>
                                     <div class="modal-footer">
                                         <button type="button" class="btn btn-outline-secondary btn-sm"
@@ -1738,12 +1774,189 @@
                 reloading = false;
             }
 
+            /* ── Envoi des pièces : liste de fichiers + progression ──────────
+               Sur mobile, le sélecteur de fichiers ne laisse souvent choisir
+               qu'UN document. Pour les pièces à plusieurs fichiers (paiement
+               en tranches), chaque choix s'ajoute donc à une liste ; puis
+               chaque fichier part dans son propre envoi, avec son pourcentage.
+               Un envoi par fichier ménage aussi les connexions lentes et la
+               limite de taille du serveur. */
+            const MAX_OCTETS = 5 * 1024 * 1024;
+
+            function tailleLisible(o) {
+                return o >= 1024 * 1024 ? (o / 1024 / 1024).toFixed(1).replace('.', ',') + ' Mo'
+                    : Math.max(1, Math.round(o / 1024)) + ' Ko';
+            }
+
+            function fichierRefuse(form, f) {
+                const ext = (f.name.split('.').pop() || '').toLowerCase();
+                const admis = form.dataset.pdfSeul === '1' ? ['pdf'] : ['pdf', 'jpg', 'jpeg', 'png'];
+                if (!admis.includes(ext)) {
+                    return '« ' + f.name + ' » : format non admis (' + admis.join(', ').toUpperCase() + ' uniquement).';
+                }
+                if (f.size > MAX_OCTETS) {
+                    return '« ' + f.name + ' » pèse ' + tailleLisible(f.size) + ' : 5 Mo maximum. '
+                        + 'Réduisez-le (une numérisation en 150 dpi suffit).';
+                }
+                return null;
+            }
+
+            function afficherListe(form) {
+                const liste = form.querySelector('[data-liste]');
+                if (!liste) return;
+                const fichiers = form._fichiers || [];
+                liste.innerHTML = '';
+                fichiers.forEach((f, i) => {
+                    const ligne = document.createElement('div');
+                    ligne.className = 'up-ligne';
+                    ligne.innerHTML = '<i class="fas fa-file-pdf"></i><span class="up-nom"></span>'
+                        + '<small class="up-taille"></small>'
+                        + '<button type="button" class="up-retirer" title="Retirer"><i class="fas fa-xmark"></i></button>';
+                    // La numérotation suit les versements déjà joints
+                    const rang = parseInt(form.dataset.deja || '0', 10) + i + 1;
+                    ligne.querySelector('.up-nom').textContent = 'Versement ' + rang + ' · ' + f.name;
+                    ligne.querySelector('.up-taille').textContent = tailleLisible(f.size);
+                    ligne.querySelector('.up-retirer').dataset.retirer = i;
+                    liste.appendChild(ligne);
+                });
+                const restant = parseInt(form.dataset.restant || '0', 10);
+                const ajout = form.querySelector('[data-ajout]');
+                if (ajout) {
+                    ajout.style.display = fichiers.length >= restant ? 'none' : '';
+                    ajout.querySelector('[data-ajout-texte]').textContent =
+                        fichiers.length ? 'Ajouter un autre fichier' : 'Choisir un fichier';
+                }
+            }
+
+            document.addEventListener('change', function (e) {
+                const input = e.target;
+                if (!input.matches || !input.matches('[data-multi-input]')) return;
+                const form = input.closest('form');
+                form._fichiers = form._fichiers || [];
+                const restant = parseInt(form.dataset.restant || '0', 10);
+                Array.from(input.files || []).forEach(f => {
+                    const refus = fichierRefuse(form, f);
+                    if (refus) { toast(refus, 'danger'); return; }
+                    if (form._fichiers.length >= restant) {
+                        toast('Vous ne pouvez plus ajouter que ' + restant + ' fichier(s) à cette pièce.', 'danger');
+                        return;
+                    }
+                    form._fichiers.push(f);
+                });
+                input.value = ''; // pour pouvoir rechoisir, ou choisir le même
+                afficherListe(form);
+            });
+
+            document.addEventListener('click', function (e) {
+                const btn = e.target.closest && e.target.closest('[data-retirer]');
+                if (!btn) return;
+                const form = btn.closest('form');
+                (form._fichiers || []).splice(parseInt(btn.dataset.retirer, 10), 1);
+                afficherListe(form);
+            });
+
+            // Fenêtre fermée sans envoyer : la liste repart à zéro
+            document.addEventListener('hidden.bs.modal', function (e) {
+                const form = e.target.querySelector && e.target.querySelector('form[data-upload]');
+                if (form && !form._envoi) { form._fichiers = []; afficherListe(form); }
+            });
+
+            function envoyerAvecProgression(url, corps, surProgression) {
+                return new Promise(resolve => {
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('POST', url);
+                    xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+                    xhr.setRequestHeader('Accept', 'application/json');
+                    xhr.upload.onprogress = ev => {
+                        if (ev.lengthComputable) surProgression(ev.loaded / ev.total);
+                    };
+                    xhr.onload = () => {
+                        let data = {};
+                        try { data = JSON.parse(xhr.responseText); } catch (_) {}
+                        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
+                    };
+                    const coupure = () => resolve({ ok: false, status: 0,
+                        data: { message: 'Connexion interrompue pendant l\'envoi. Vérifiez votre réseau, puis réessayez.' } });
+                    xhr.onerror = coupure;
+                    xhr.onabort = coupure;
+                    xhr.send(corps);
+                });
+            }
+
+            function fermerFenetre(modalId) {
+                if (modalId) { const m = bootstrap.Modal.getInstance(document.getElementById(modalId)); if (m) m.hide(); }
+                document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+                document.body.classList.remove('modal-open'); document.body.style.removeProperty('overflow'); document.body.style.removeProperty('padding-right');
+            }
+
+            async function envoyerPieces(form) {
+                const multi = form.dataset.upload === 'multi';
+                let fichiers;
+                if (multi) {
+                    fichiers = (form._fichiers || []).slice();
+                    if (!fichiers.length) { toast('Choisissez au moins un fichier.', 'danger'); return; }
+                } else {
+                    const inp = form.querySelector('input[type="file"][name="file"]');
+                    fichiers = inp && inp.files.length ? [inp.files[0]] : [];
+                    if (!fichiers.length) { toast('Choisissez un fichier.', 'danger'); return; }
+                    const refus = fichierRefuse(form, fichiers[0]);
+                    if (refus) { toast(refus, 'danger'); return; }
+                }
+
+                const btn = form.querySelector('button[type="submit"]');
+                const annuler = form.querySelector('[data-bs-dismiss="modal"]');
+                const bloc = form.querySelector('[data-progress]');
+                const texte = form.querySelector('[data-progress-texte]');
+                const pct = form.querySelector('[data-progress-pct]');
+                const barre = form.querySelector('[data-progress-barre]');
+                const maj = (i, part) => {
+                    const total = Math.round(((i + part) / fichiers.length) * 100);
+                    texte.textContent = (fichiers.length > 1 ? 'Fichier ' + (i + 1) + '/' + fichiers.length + ' · ' : 'Envoi · ')
+                        + fichiers[i].name;
+                    pct.textContent = total + ' %';
+                    barre.style.width = total + '%';
+                };
+                form._envoi = true;
+                if (btn) { btn.disabled = true; btn.dataset._h = btn.innerHTML; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Envoi…'; }
+                if (annuler) annuler.disabled = true;
+                if (bloc) { bloc.style.display = ''; maj(0, 0); }
+
+                let envoyes = 0, dernier = '';
+                for (let i = 0; i < fichiers.length; i++) {
+                    const corps = new FormData(form);
+                    corps.delete('file');
+                    corps.delete('fichiers[]');
+                    corps.append(multi ? 'fichiers[]' : 'file', fichiers[i]);
+                    const res = await envoyerAvecProgression(form.action, corps, part => maj(i, part));
+                    if (!res.ok) {
+                        form._envoi = false;
+                        const deja = envoyes ? ' (' + envoyes + ' fichier(s) déjà enregistré(s) avant celui-ci.)' : '';
+                        const qui = fichiers.length > 1 ? '« ' + fichiers[i].name + ' » : ' : '';
+                        toast(qui + ukMessageErreur(res, res.data) + deja, 'danger');
+                        if (envoyes) { fermerFenetre(form.dataset.modal); await reloadDash(); return; }
+                        if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset._h; }
+                        if (annuler) annuler.disabled = false;
+                        if (bloc) bloc.style.display = 'none';
+                        return;
+                    }
+                    envoyes++;
+                    dernier = (res.data && res.data.message) || '';
+                    maj(i, 1);
+                }
+
+                form._envoi = false;
+                fermerFenetre(form.dataset.modal);
+                toast(envoyes > 1 ? envoyes + ' fichiers ajoutés.' : (dernier || 'Enregistré.'), 'success');
+                await reloadDash();
+            }
+
             /* ── Interception AJAX des formulaires d'upload / suppression ── */
             document.addEventListener('submit', function (e) {
                 const form = e.target;
                 if (!form.classList || !form.classList.contains('js-ajax')) return;
                 e.preventDefault();
                 e.stopPropagation();
+                if (form.dataset.upload) { envoyerPieces(form); return; }
                 const btn = form.querySelector('button[type="submit"], button:not([type])');
                 if (btn) { btn.disabled = true; btn.dataset._h = btn.innerHTML; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
                 const modalId = form.dataset.modal;

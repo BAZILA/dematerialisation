@@ -151,7 +151,7 @@ class AdminController extends Controller
            soumis, se range à sa date de création. */
         $ordreArrivee = 'COALESCE(submitted_at, created_at) ASC';
 
-        $recentDeposits = $base()->with('student.user', 'files', 'verificateur')
+        $recentDeposits = $base()->with('student.user', 'files.requestType', 'verificateur')
             ->where('category', 'depot')
             ->orderByRaw($ordreStatuts)
             ->orderByRaw($ordreArrivee)
@@ -162,7 +162,7 @@ class AdminController extends Controller
         foreach ($cats as $cat) {
             if ($cat === 'depot')
                 continue;
-            $recentRequests[$cat] = $base()->with('student.user', 'files', 'verificateur')
+            $recentRequests[$cat] = $base()->with('student.user', 'files.requestType', 'verificateur')
                 ->where('category', $cat)
                 ->orderByRaw($ordreStatuts)
                 ->orderByRaw($ordreArrivee)

@@ -219,6 +219,11 @@
                                                 <span class="badge bg-success"><i class="fas fa-user-check"></i> Créé</span>
                                                 @if ($it->student?->user)
                                                     <br><code class="small">{{ $it->student->user->numero_identifiant }}</code>
+                                                    @unless ($it->student->user->is_active)
+                                                        <br><span class="badge bg-danger mt-1" title="{{ $it->student->user->detailSuspension() }}">
+                                                            <i class="fas fa-user-slash"></i> Suspendu
+                                                        </span>
+                                                    @endunless
                                                 @endif
                                             @else
                                                 <span class="badge bg-secondary">Pas encore</span>
@@ -252,6 +257,24 @@
                                                             <i class="fas fa-key"></i>
                                                         </button>
                                                     </form>
+                                                    @php $compte = $it->student->user; @endphp
+                                                    @if ($compte->is_active)
+                                                        <button type="button" class="btn btn-sm btn-outline-warning" title="Suspendre son compte"
+                                                            data-url="{{ route('admin.utilisateurs.suspendre', $compte) }}"
+                                                            data-nom="{{ $it->full_name }}" data-ident="{{ $compte->numero_identifiant }}"
+                                                            onclick="ukOuvrirSuspension(this)">
+                                                            <i class="fas fa-user-slash"></i>
+                                                        </button>
+                                                    @else
+                                                        <form method="POST" class="d-inline"
+                                                            action="{{ route('admin.utilisateurs.reactiver', $compte) }}"
+                                                            onsubmit="return confirm('Réactiver le compte de {{ addslashes($it->full_name) }} ?');">
+                                                            @csrf
+                                                            <button class="btn btn-sm btn-outline-success" title="Réactiver son compte">
+                                                                <i class="fas fa-user-check"></i>
+                                                            </button>
+                                                        </form>
+                                                    @endif
                                                 @endif
                                             @endcan
 
@@ -452,5 +475,9 @@
                 });
             </script>
         @endif
+    @endcan
+
+    @can('utilisateurs.gerer')
+        @include('admin.partials._suspension')
     @endcan
 @endsection

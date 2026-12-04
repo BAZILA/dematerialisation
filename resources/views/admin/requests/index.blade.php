@@ -199,7 +199,9 @@
                 </thead>
                 <tbody>
                     @forelse($requests as $req)
-                        <tr @if ($req->status === 'soumis') style="background:rgba(245,158,11,.09);box-shadow:inset 3px 0 0 var(--amber,#f59e0b);" title="En attente de traitement" @endif>
+                        @php $justeControle = (int) session('dossier_controle') === $req->id; @endphp
+                        <tr @if ($justeControle) id="dossier-controle" style="background:rgba(30,107,58,.10);box-shadow:inset 3px 0 0 #1E6B3A;" title="Contrôle que vous venez d'enregistrer"
+                            @elseif ($req->status === 'soumis') style="background:rgba(245,158,11,.09);box-shadow:inset 3px 0 0 var(--amber,#f59e0b);" title="En attente de traitement" @endif>
                             <td>
                                 <strong style="color:var(--t1);">{{ $req->student->full_name }}</strong><br>
                                 <code class="small">{{ $req->student->user->numero_identifiant }}</code>
@@ -279,5 +281,15 @@
     <div class="d-flex justify-content-center mt-4">
         {{ $requests->links('pagination::bootstrap-5') }}
     </div>
+
+    @if (session('dossier_controle'))
+        {{-- Retour après « Enregistrer le contrôle » : on montre la ligne concernée --}}
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var l = document.getElementById('dossier-controle');
+                if (l) l.scrollIntoView({ block: 'center' });
+            });
+        </script>
+    @endif
 
 @endsection

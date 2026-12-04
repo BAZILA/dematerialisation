@@ -283,6 +283,10 @@ Route::middleware('auth')->group(function () {
                 // Filet : un compte cree par code n'a pas de mot de passe utilisable
                 Route::post('/{user}/mot-de-passe', [\App\Http\Controllers\UserController::class, 'reinitialiserMotDePasse'])
                     ->name('mot-de-passe');
+                // Suspendre sans supprimer (personnel et étudiants) ; retirer une signature
+                Route::post('/{user}/suspendre', [UserController::class, 'suspendre'])->name('suspendre');
+                Route::post('/{user}/reactiver', [UserController::class, 'reactiver'])->name('reactiver');
+                Route::delete('/{user}/signature', [UserController::class, 'retirerSignature'])->name('signature.retirer');
             });
             Route::middleware('permission:utilisateurs.supprimer|utilisateurs.gerer')
                 ->delete('/{user}', [UserController::class, 'destroy'])->name('destroy');

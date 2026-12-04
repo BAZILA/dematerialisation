@@ -148,6 +148,30 @@ class PaiementEnTranchesTest extends TestCase
             ->assertSee('name="fichiers[]" multiple', false);
     }
 
+    public function test_sur_mobile_les_fichiers_s_ajoutent_un_par_un_avec_progression(): void
+    {
+        $paiement = $this->piece('Fiche de paiement', true);
+        $user = $this->etudiant();
+        $sr = $this->depot($user);
+        $this->envoyerPlusieurs($user, $sr, $paiement, ['t1.pdf', 't2.pdf'])->assertOk();
+
+        $page = $this->actingAs($user)->get('/student/dashboard?tab=depot')->assertOk();
+
+        // Liste à compléter fichier par fichier, et la place qui reste (6 - 2)
+        $page->assertSee('data-upload="multi"', false)
+            ->assertSee('data-restant="4"', false)
+            ->assertSee('Ajouter un autre fichier')
+            ->assertSee('Encore <strong>4</strong> possible(s)', false)
+            ->assertDontSee('Maintenez Ctrl');
+        // Barre de progression dans la fenêtre d'envoi
+        $page->assertSee('data-progress-barre', false);
+
+        // Le navigateur envoie ensuite chaque fichier seul : un par un, ils s'ajoutent
+        $this->envoyerPlusieurs($user, $sr, $paiement, ['t3.pdf'])->assertOk()
+            ->assertJsonFragment(['message' => '« Fiche de paiement » : versement 3 ajouté.']);
+        $this->assertSame(3, $sr->files()->count());
+    }
+
     public function test_une_selection_qui_deborde_du_plafond_est_refusee_en_entier(): void
     {
         $paiement = $this->piece('Fiche de paiement', true);

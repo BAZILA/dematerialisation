@@ -43,6 +43,12 @@
                         <div class="flex-grow-1">
                             <h5 class="mb-0 fw-bold" style="color:var(--t1);">
                                 {{ $studentRequest->student->full_name }}
+                                @unless ($studentRequest->student->user->is_active)
+                                    <span class="badge bg-danger align-middle" style="font-size:11px;"
+                                        title="{{ $studentRequest->student->user->detailSuspension() }}">
+                                        <i class="fas fa-user-slash"></i> Compte suspendu
+                                    </span>
+                                @endunless
                             </h5>
                             <small style="color:var(--t2);">
                                 <code>{{ $studentRequest->student->user->numero_identifiant }}</code>
@@ -378,11 +384,23 @@
                             id="ctrlForm">
                             @csrf
                             <div id="hiddenCtrlData"></div>
-                            @if ($studentRequest->verifie_at)
-                                <div class="small mb-2 p-2"
-                                    style="background:#E6F4EC;border:1px solid #9FD3B0;color:#1E6B3A;">
-                                    <i class="fas fa-clipboard-check"></i>
-                                    <strong>Contrôlé : tout est correct</strong><br>
+                            {{-- Après l'enregistrement, l'agent revient à SA liste (filtres et page
+                                 compris). Le serveur n'accepte qu'un chemin de liste de l'application. --}}
+                            <input type="hidden" name="retour" value="{{ old('retour', url()->previous()) }}">
+                            @if ($studentRequest->aUnControle())
+                                @php ['corrects' => $nbOk, 'total' => $nbTot] = $studentRequest->bilanControle(); @endphp
+                                @if ($studentRequest->estControle())
+                                    <div class="small mb-2 p-2"
+                                        style="background:#E6F4EC;border:1px solid #9FD3B0;color:#1E6B3A;">
+                                        <i class="fas fa-clipboard-check"></i>
+                                        <strong>Contrôlé : tout est correct</strong><br>
+                                @else
+                                    <div class="small mb-2 p-2"
+                                        style="background:#FFF4E0;border:1px solid #F5C77E;color:#8A4B00;">
+                                        <i class="fas fa-clipboard-list"></i>
+                                        <strong>Contrôle partiel : {{ $nbOk }}/{{ $nbTot }} pièce(s) correcte(s)</strong><br>
+                                        À revoir : {{ implode(', ', $studentRequest->piecesARevoir()) }}<br>
+                                @endif
                                     le {{ $studentRequest->verifie_at->format('d/m/Y à H:i') }}
                                     @if ($studentRequest->verificateur)
                                         par {{ $studentRequest->verificateur->staff_name }}
@@ -393,8 +411,8 @@
                                 <i class="fas fa-floppy-disk"></i> Enregistrer le contrôle
                             </button>
                             <small class="d-block mt-1" style="color:var(--t3);font-size:11.5px;">
-                                Garde les « Correct » et commentaires des pièces, sans valider.
-                                Toutes correctes : le dossier est signalé « Contrôlé » dans la liste.
+                                Garde les « Correct » et commentaires des pièces, sans valider, puis revient à la liste.
+                                Signe vert « Contrôlé » si tout est correct, orange « Contrôle partiel » sinon.
                             </small>
                         </form>
 

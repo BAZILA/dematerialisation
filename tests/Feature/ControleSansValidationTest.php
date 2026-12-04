@@ -70,12 +70,13 @@ class ControleSansValidationTest extends TestCase
         return [$sr->fresh(), $fichiers[0], $fichiers[1], $user];
     }
 
-    private function controler(User $agent, StudentRequest $sr, array $corrects, array $commentaires = [])
+    private function controler(User $agent, StudentRequest $sr, array $corrects, array $commentaires = [], ?string $retour = null)
     {
-        return $this->actingAs($agent)->post("/admin/requests/{$sr->id}/controle", [
+        return $this->actingAs($agent)->post("/admin/requests/{$sr->id}/controle", array_filter([
             'file_valid' => array_fill_keys($corrects, '1'),
             'file_comments' => $commentaires,
-        ]);
+            'retour' => $retour,
+        ], fn ($v) => $v !== null));
     }
 
     public function test_tout_correct_s_enregistre_sans_valider(): void
@@ -83,7 +84,10 @@ class ControleSansValidationTest extends TestCase
         [$sr, $a, $b] = $this->dossierSoumis();
         $agent = $this->agentDepot();
 
-        $this->controler($agent, $sr, [$a->id, $b->id])->assertRedirect(route('admin.requests.show', $sr));
+        // Retour à la liste des dossiers de la procédure, la ligne mise en évidence
+        $this->controler($agent, $sr, [$a->id, $b->id])
+            ->assertRedirect(route('admin.requests.index', ['category' => 'depot']))
+            ->assertSessionHas('dossier_controle', $sr->id);
 
         $sr = $sr->fresh();
         $this->assertSame('soumis', $sr->status, 'Le dossier reste en attente.');
@@ -96,20 +100,51 @@ class ControleSansValidationTest extends TestCase
         $this->assertTrue(AuditLog::where('action', 'demande.controle')->exists());
     }
 
-    public function test_un_controle_partiel_garde_les_annotations_sans_le_signe(): void
+    public function test_un_controle_partiel_laisse_un_signe_partiel(): void
     {
         [$sr, $a, $b] = $this->dossierSoumis();
 
         $this->controler($this->agentDepot(), $sr, [$a->id], [$b->id => 'Photo floue, à revoir']);
 
-        $this->assertNull($sr->fresh()->verifie_at, 'Pas tout correct : pas de signe.');
+        $sr = $sr->fresh();
+        $this->assertNotNull($sr->verifie_at, 'Un contrôle partiel laisse aussi son signe.');
+        $this->assertFalse($sr->estControle());
+        $this->assertTrue($sr->estControlePartiel());
+        $this->assertSame(['corrects' => 1, 'total' => 2], $sr->bilanControle());
+        $this->assertSame(['Photo'], $sr->piecesARevoir());
         $this->assertTrue($a->fresh()->is_valid);
         $this->assertNull($b->fresh()->is_valid, 'Non coché = pas encore constaté, jamais « refusé ».');
         $this->assertSame('Photo floue, à revoir', $b->fresh()->admin_comment);
 
         // La page de traitement les restitue
         $this->actingAs($this->agentDepot('AGENT002'))->get("/admin/requests/detail/{$sr->id}")
-            ->assertOk()->assertSee('Photo floue, à revoir')->assertSee('Enregistrer le contrôle');
+            ->assertOk()->assertSee('Photo floue, à revoir')->assertSee('Enregistrer le contrôle')
+            ->assertSee('Contrôle partiel : 1/2');
+
+        // Et la liste le signale en orange, avec le compte
+        $this->actingAs(User::where('numero_identifiant', 'AGENT002')->first())->get('/admin/requests/depot')
+            ->assertOk()->assertSee('Contrôle partiel 1/2');
+    }
+
+    public function test_le_retour_garde_les_filtres_de_la_liste_et_refuse_l_exterieur(): void
+    {
+        [$sr, $a, $b] = $this->dossierSoumis();
+        $agent = $this->agentDepot();
+
+        // La liste d'où venait l'agent, avec ses filtres et sa page
+        $liste = url('/admin/requests/depot') . '?status=soumis&page=2';
+        $this->controler($agent, $sr, [$a->id], [], $liste)->assertRedirect($liste);
+
+        // Le tableau de bord aussi
+        $this->controler($agent, $sr, [$a->id], [], url('/admin/dashboard'))->assertRedirect(url('/admin/dashboard'));
+
+        // Jamais ailleurs : autre site, fiche, téléchargement de pièce
+        $parDefaut = route('admin.requests.index', ['category' => 'depot']);
+        foreach (['https://exemple-malveillant.test/admin/requests/depot', '//exemple-malveillant.test/x',
+                     url("/admin/requests/detail/{$sr->id}"), url("/admin/requests/file/{$a->id}/download"),
+                     url('/logout'), 'javascript:alert(1)'] as $piege) {
+            $this->controler($agent, $sr, [$a->id], [], $piege)->assertRedirect($parDefaut);
+        }
     }
 
     public function test_la_liste_d_attente_signale_les_dossiers_controles(): void
@@ -122,6 +157,7 @@ class ControleSansValidationTest extends TestCase
         $html = $this->actingAs($agent)->get('/admin/requests/depot')->assertOk()->getContent();
 
         $this->assertSame(1, substr_count($html, 'fa-clipboard-check'), 'Un seul dossier porte le signe.');
+        $this->assertStringNotContainsString('Contrôle partiel', $html, 'Aucun contrôle partiel ici.');
         $this->assertStringContainsString('Contrôlé', $html);
 
         $this->actingAs($agent)->get('/admin/dashboard')->assertOk()->assertSee('fa-clipboard-check', false);

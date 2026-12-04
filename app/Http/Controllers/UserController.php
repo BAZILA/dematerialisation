@@ -21,6 +21,7 @@ class UserController extends Controller
     public function index()
     {
         $users = User::whereNotIn('role', ['etudiant', 'candidat'])
+            ->with('suspenduPar')
             ->orderBy('nom')->orderBy('numero_identifiant')
             ->paginate(\App\Models\Setting::perPage())->withQueryString();
         $roles = $this->staffRoles();
@@ -126,6 +127,12 @@ class UserController extends Controller
             }
             $update['signature_path'] = $request->file('signature')->store('signatures', 'local');
         }
+        // L'interrupteur « Compte actif » laisse la même trace que le bouton Suspendre
+        if ($user->is_active && !$resteActif) {
+            $user->forceFill(['suspendu_at' => now(), 'suspendu_par' => $request->user()->id]);
+        } elseif (!$user->is_active && $resteActif) {
+            $user->forceFill(['suspendu_at' => null, 'suspendu_par' => null, 'suspension_motif' => null]);
+        }
         $ancienRole = $user->role;
         $user->update($update);
         $user->syncRoles($data['roles']);
@@ -220,6 +227,99 @@ class UserController extends Controller
         return back()->with('success', 'Compte supprimé.');
     }
 
+    /* ── Suspendre / réactiver ───────────────────────────────
+     |  Couper l'accès sans rien effacer : ni le compte, ni ses dossiers,
+     |  ni ses traces. Vaut pour le personnel ET pour les étudiants
+     |  (dont le compte se gère depuis l'écran des identités).
+     ──────────────────────────────────────────────────────── */
+
+    public function suspendre(Request $request, User $user)
+    {
+        $this->exigerDroitDeSuspension($request->user(), $user);
+
+        $data = $request->validate([
+            'motif' => 'nullable|string|max:255',
+        ], [], ['motif' => 'motif']);
+
+        if ($user->id === $request->user()->id) {
+            return back()->withErrors(
+                'Vous ne pouvez pas suspendre votre propre compte : vous seriez déconnecté sans retour possible.');
+        }
+        if (Privileges::estDernierSuperAdmin($user)) {
+            return back()->withErrors(
+                "Ce compte est le dernier super-administrateur actif : le suspendre fermerait la plateforme "
+                . "sans personne pour la rouvrir. Nommez d'abord un autre super-administrateur.");
+        }
+        if (!$user->is_active) {
+            return back()->with('success', "Le compte « {$user->numero_identifiant} » était déjà suspendu.");
+        }
+
+        $motif = trim((string) ($data['motif'] ?? ''));
+        $user->forceFill([
+            'is_active'        => false,
+            'suspendu_at'      => now(),
+            'suspendu_par'     => $request->user()->id,
+            'suspension_motif' => $motif !== '' ? $motif : null,
+        ])->save();
+
+        \App\Models\AuditLog::record('utilisateur.suspendu', $user,
+            "Compte suspendu : {$this->nomAffiche($user)} ({$user->numero_identifiant})"
+                . ($motif !== '' ? " — motif : {$motif}" : ''),
+            ['motif' => $motif !== '' ? $motif : null]);
+
+        return back()->with('success',
+            "Compte « {$user->numero_identifiant} » suspendu. Il ne peut plus se connecter, "
+            . "et sa session en cours est coupée. Rien n'est effacé : vous pourrez le réactiver.");
+    }
+
+    public function reactiver(Request $request, User $user)
+    {
+        $this->exigerDroitDeSuspension($request->user(), $user);
+
+        if ($user->is_active) {
+            return back()->with('success', "Le compte « {$user->numero_identifiant} » est déjà actif.");
+        }
+
+        $user->forceFill([
+            'is_active'        => true,
+            'suspendu_at'      => null,
+            'suspendu_par'     => null,
+            'suspension_motif' => null,
+        ])->save();
+
+        \App\Models\AuditLog::record('utilisateur.reactive', $user,
+            "Compte réactivé : {$this->nomAffiche($user)} ({$user->numero_identifiant})");
+
+        return back()->with('success', "Compte « {$user->numero_identifiant} » réactivé : il peut de nouveau se connecter.");
+    }
+
+    /**
+     * Retirer la signature d'un agent, sans la remplacer.
+     *
+     * Les pièces déjà tamponnées gardent la leur (elle est incrustée
+     * dans le PDF au moment de la validation) : seules les validations
+     * À VENIR de cet agent partiront sans signature.
+     */
+    public function retirerSignature(Request $request, User $user)
+    {
+        $this->exigerComptePersonnel($user);
+        $this->exigerDroitSur($request->user(), $user);
+
+        if (!$user->signature_path) {
+            return back()->with('success', 'Ce compte n\'a pas de signature.');
+        }
+
+        Storage::disk('local')->delete($user->signature_path);
+        $user->forceFill(['signature_path' => null])->save();
+
+        \App\Models\AuditLog::record('utilisateur.signature_retiree', $user,
+            "Signature retirée : {$user->staff_name} ({$user->numero_identifiant})");
+
+        return back()->with('success',
+            "Signature de « {$user->staff_name} » retirée. Les pièces déjà tamponnées gardent la leur ; "
+            . 'ses prochaines validations partiront sans signature.');
+    }
+
     /** Sert l'image de signature (accès protégé par la permission de route). */
     public function signature(User $user)
     {
@@ -274,5 +374,30 @@ class UserController extends Controller
     private function exigerComptePersonnel(User $cible): void
     {
         abort_if(in_array($cible->role, ['etudiant', 'candidat'], true), 404);
+    }
+
+    /**
+     * Personnel : mêmes règles que pour le modifier (nul n'agit sur un
+     * compte plus puissant que le sien). Étudiant : son compte n'est géré
+     * que par qui peut aussi lui redonner un mot de passe.
+     */
+    private function exigerDroitDeSuspension(User $acteur, User $cible): void
+    {
+        if (in_array($cible->role, ['etudiant', 'candidat'], true)) {
+            abort_unless($acteur->can('utilisateurs.gerer'), 403,
+                "La suspension d'un compte étudiant demande la gestion des comptes.");
+
+            return;
+        }
+        abort_unless($acteur->canAny(['utilisateurs.editer', 'utilisateurs.gerer']), 403);
+        $this->exigerDroitSur($acteur, $cible);
+    }
+
+    /** Nom lisible : celui du personnel, ou celui de l'étudiant. */
+    private function nomAffiche(User $user): string
+    {
+        $etudiant = $user->student ?? null;
+
+        return $etudiant?->full_name ?: $user->staff_name;
     }
 }

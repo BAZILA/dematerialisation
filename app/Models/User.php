@@ -37,7 +37,32 @@ class User extends Authenticatable
         'two_factor_secret'         => 'encrypted', // secret TOTP chiffré au repos
         'two_factor_recovery_codes' => 'array',     // codes de secours, hachés un à un
         'two_factor_confirmed_at'   => 'datetime',
+        'suspendu_at'               => 'datetime',
     ];
+
+    /* ── Suspension ────────────────────────────────────────
+     |  Un compte suspendu ne se connecte plus (mot de passe ni code)
+     |  et sa session en cours est coupée à la requête suivante.
+     |  Rien n'est effacé : le réactiver rend l'accès tel quel.
+     ──────────────────────────────────────────────────────── */
+
+    public function suspenduPar(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'suspendu_par');
+    }
+
+    /** « Suspendu le 04/12/2026 à 10:12 par … — motif » (infobulle). */
+    public function detailSuspension(): string
+    {
+        if ($this->is_active) {
+            return '';
+        }
+        $texte = 'Suspendu'
+            . ($this->suspendu_at ? ' le ' . $this->suspendu_at->format('d/m/Y à H:i') : '')
+            . ($this->suspenduPar ? ' par ' . $this->suspenduPar->staff_name : '');
+
+        return $texte . ($this->suspension_motif ? ' — ' . $this->suspension_motif : '');
+    }
 
     /** Nombre de codes de secours générés à chaque activation. */
     public const NB_CODES_SECOURS = 8;

@@ -80,10 +80,52 @@ class StudentRequest extends Model
         return $this->belongsTo(User::class, 'verifie_par');
     }
 
-    /** Contrôlé correct, en attente de validation : le signe de la liste d'attente. */
-    public function estControle(): bool
+    /* ── Contrôle enregistré sans décision ─────────────────────
+     |  verifie_at = un agent a enregistré un contrôle sur ce dossier
+     |  en attente. Le résultat se lit sur les pièces elles-mêmes
+     |  (is_valid) : toutes correctes = « Contrôlé », sinon « partiel ».
+     ──────────────────────────────────────────────────────── */
+
+    /** Un contrôle a été enregistré, et le dossier attend toujours. */
+    public function aUnControle(): bool
     {
         return $this->status === 'soumis' && $this->verifie_at !== null;
+    }
+
+    /** @return array{corrects:int, total:int} */
+    public function bilanControle(): array
+    {
+        $fichiers = $this->files;
+
+        return [
+            'corrects' => $fichiers->filter(fn ($f) => $f->is_valid === true)->count(),
+            'total'    => $fichiers->count(),
+        ];
+    }
+
+    /** Contrôlé et tout correct : prêt à valider en confiance. */
+    public function estControle(): bool
+    {
+        if (!$this->aUnControle()) {
+            return false;
+        }
+        ['corrects' => $c, 'total' => $t] = $this->bilanControle();
+
+        return $t > 0 && $c === $t;
+    }
+
+    /** Contrôlé, mais des pièces restent à revoir. */
+    public function estControlePartiel(): bool
+    {
+        return $this->aUnControle() && !$this->estControle();
+    }
+
+    /** Libellés des pièces non cochées « Correct » (pour l'infobulle). */
+    public function piecesARevoir(): array
+    {
+        return $this->files->filter(fn ($f) => $f->is_valid !== true)
+            ->map(fn ($f) => $f->requestType?->label ?? 'Pièce')
+            ->unique()->values()->all();
     }
 
     public function parcours(): \Illuminate\Database\Eloquent\Relations\BelongsTo

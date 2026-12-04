@@ -42,7 +42,7 @@ class AdminRequestController extends Controller
             abort(403, "Aucune catégorie de demandes ne vous est attribuée.");
         }
 
-        $query = StudentRequest::with('student.user', 'parcours.departement.faculte', 'files',
+        $query = StudentRequest::with('student.user', 'parcours.departement.faculte', 'files.requestType',
             'derogations.requestType', 'verificateur');
 
         if ($category !== 'all') {
@@ -513,9 +513,10 @@ class AdminRequestController extends Controller
 
     /* ── Enregistrer le contrôle, sans décider ───────────────
      |  L'agent annote les pièces (« Correct », commentaire) et enregistre.
-     |  Le statut ne bouge pas : le dossier reste en attente. Si toutes les
-     |  pièces sont correctes, il est marqué « Contrôlé » dans la liste,
-     |  pour que la validation se fasse ensuite en confiance.
+     |  Le statut ne bouge pas : le dossier reste en attente. La liste le
+     |  signale ensuite : vert « Contrôlé » si toutes les pièces sont
+     |  correctes, orange « Contrôle partiel n/N » s'il en reste à revoir.
+     |  L'agent revient à la liste d'où il venait, filtres compris.
      ──────────────────────────────────────────────────────── */
     public function enregistrerControle(Request $request, StudentRequest $studentRequest)
     {
@@ -528,6 +529,7 @@ class AdminRequestController extends Controller
             'file_valid' => 'nullable|array',
             'file_comments' => 'nullable|array',
             'file_comments.*' => 'nullable|string|max:500',
+            'retour' => 'nullable|string|max:2000',
         ]);
 
         if ($studentRequest->status !== 'soumis') {
@@ -546,24 +548,69 @@ class AdminRequestController extends Controller
             ]);
         }
 
+        $total = $fichiers->count();
         $corrects = $fichiers->filter(fn ($f) => isset($request->file_valid[$f->id]))->count();
-        $toutCorrect = $fichiers->isNotEmpty() && $corrects === $fichiers->count();
+        $toutCorrect = $total > 0 && $corrects === $total;
 
+        // Tout contrôle enregistré laisse son signe, complet ou partiel.
         $studentRequest->update([
-            'verifie_at' => $toutCorrect ? now() : null,
-            'verifie_par' => $toutCorrect ? $request->user()->id : null,
+            'verifie_at' => now(),
+            'verifie_par' => $request->user()->id,
         ]);
 
         \App\Models\AuditLog::record('demande.controle', $studentRequest,
-            "Contrôle enregistré sur la demande #{$studentRequest->id} ({$corrects}/{$fichiers->count()} pièce(s) correcte(s)) — "
+            "Contrôle enregistré sur la demande #{$studentRequest->id} ({$corrects}/{$total} pièce(s) correcte(s)) — "
                 . ($studentRequest->student->full_name ?? '—'),
-            ['corrects' => $corrects, 'total' => $fichiers->count(), 'tout_correct' => $toutCorrect]);
+            ['corrects' => $corrects, 'total' => $total, 'tout_correct' => $toutCorrect]);
 
-        return redirect()->route('admin.requests.show', $studentRequest)->with('success', $toutCorrect
-            ? 'Contrôle enregistré : toutes les pièces sont correctes. Le dossier reste en attente de validation '
-                . 'et porte le signe « Contrôlé » dans la liste.'
-            : "Contrôle enregistré : {$corrects} pièce(s) sur {$fichiers->count()} marquée(s) correcte(s). "
-                . 'Le dossier reste en attente ; il sera marqué « Contrôlé » quand toutes le seront.');
+        $nom = $studentRequest->student->full_name ?? 'Dossier';
+        $message = $toutCorrect
+            ? "{$nom} : contrôle enregistré, toutes les pièces sont correctes. "
+                . 'Le dossier reste en attente de validation et porte le signe « Contrôlé ».'
+            : "{$nom} : contrôle enregistré, {$corrects} pièce(s) correcte(s) sur {$total}. "
+                . "Le dossier reste en attente et porte le signe « Contrôle partiel {$corrects}/{$total} ».";
+
+        return redirect()->to($this->listeDeRetour($request, $studentRequest))
+            ->with('success', $message)
+            ->with('dossier_controle', $studentRequest->id);
+    }
+
+    /**
+     * La liste d'où venait l'agent (avec ses filtres et sa page), sinon la
+     * liste de la procédure. Seul un CHEMIN de l'application est accepté :
+     * le champ vient du navigateur, il ne doit pas pouvoir renvoyer ailleurs.
+     */
+    private function listeDeRetour(Request $request, StudentRequest $sr): string
+    {
+        $parDefaut = route('admin.requests.index', ['category' => $sr->category]);
+        $retour = (string) $request->input('retour', '');
+        if ($retour === '') {
+            return $parDefaut;
+        }
+
+        $morceaux = parse_url($retour);
+        if ($morceaux === false) {
+            return $parDefaut;
+        }
+        // Même hôte uniquement (ou chemin relatif)
+        if (isset($morceaux['host']) && strcasecmp($morceaux['host'], $request->getHost()) !== 0) {
+            return $parDefaut;
+        }
+        $chemin = '/' . ltrim($morceaux['path'] ?? '', '/');
+        $base = rtrim((string) parse_url(url('/'), PHP_URL_PATH), '/');
+        $relatif = substr($chemin, strlen($base));
+        if ($base !== '' && !str_starts_with($chemin, $base . '/')) {
+            return $parDefaut;
+        }
+
+        // Une liste (admin/requests ou admin/requests/{procédure}) ou le tableau de
+        // bord ; jamais une fiche, un aperçu ou un téléchargement de pièce.
+        $listeDemandes = preg_match('#^/admin/requests(/[A-Za-z0-9_-]+)?$#', $relatif) === 1;
+        if (!$listeDemandes && $relatif !== '/admin/dashboard') {
+            return $parDefaut;
+        }
+
+        return url($relatif) . (isset($morceaux['query']) ? '?' . $morceaux['query'] : '');
     }
 
     /* ── Renvoyer en correction (dépôt uniquement) ───────── */

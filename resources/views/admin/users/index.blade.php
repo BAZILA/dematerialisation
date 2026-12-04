@@ -40,14 +40,33 @@
                             <td><span class="badge bg-primary">{{ $roleLabels[$u->role] ?? $u->role }}</span></td>
                             <td>
                                 @if ($u->signature_path)
-                                    <img src="{{ route('admin.utilisateurs.signature', $u) }}" alt="signature"
-                                        style="height:34px;max-width:120px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;padding:2px;">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <img src="{{ route('admin.utilisateurs.signature', $u) }}" alt="signature"
+                                            style="height:34px;max-width:120px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;padding:2px;">
+                                        @canany(['utilisateurs.editer', 'utilisateurs.gerer'])
+                                            {{-- Retirer sans remplacer. Formulaire autonome, hors de tout autre. --}}
+                                            <form method="POST" action="{{ route('admin.utilisateurs.signature.retirer', $u) }}" class="d-inline"
+                                                onsubmit="return confirm('Retirer la signature de {{ addslashes($u->staff_name) }} ? Les pièces déjà tamponnées gardent la leur ; ses prochaines validations partiront sans signature.')">
+                                                @csrf @method('DELETE')
+                                                <button class="btn btn-sm btn-link text-danger p-0 px-1" title="Retirer la signature">
+                                                    <i class="fas fa-xmark"></i>
+                                                </button>
+                                            </form>
+                                        @endcanany
+                                    </div>
                                 @else
                                     <span class="text-muted small">—</span>
                                 @endif
                             </td>
                             <td>
-                                @if ($u->is_active)<span class="badge bg-success">Actif</span>@else<span class="badge bg-secondary">Inactif</span>@endif
+                                @if ($u->is_active)
+                                    <span class="badge bg-success">Actif</span>
+                                @else
+                                    <span class="badge bg-danger" title="{{ $u->detailSuspension() }}"><i class="fas fa-user-slash"></i> Suspendu</span>
+                                    @if ($u->suspension_motif)
+                                        <br><small class="text-muted">{{ \Illuminate\Support\Str::limit($u->suspension_motif, 40) }}</small>
+                                    @endif
+                                @endif
                                 @if ($u->hasTwoFactor())
                                     <span class="badge" style="background:rgba(47,158,51,.12);color:#1f7a24;border:1px solid rgba(47,158,51,.3);"
                                         title="Double authentification active"><i class="fas fa-shield-halved"></i> 2FA</span>
@@ -63,6 +82,24 @@
                                         <i class="fas fa-pen"></i>
                                     </button>
                                 @endcanany
+                                @if ($u->id !== auth()->id() && auth()->user()->canAny(['utilisateurs.editer', 'utilisateurs.gerer']))
+                                    @if ($u->is_active)
+                                        <button type="button" class="btn btn-sm btn-outline-warning" title="Suspendre le compte"
+                                            data-url="{{ route('admin.utilisateurs.suspendre', $u) }}"
+                                            data-nom="{{ $u->staff_name }}" data-ident="{{ $u->numero_identifiant }}"
+                                            onclick="ukOuvrirSuspension(this)">
+                                            <i class="fas fa-user-slash"></i>
+                                        </button>
+                                    @else
+                                        <form method="POST" action="{{ route('admin.utilisateurs.reactiver', $u) }}" class="d-inline"
+                                            onsubmit="return confirm('Réactiver le compte de {{ addslashes($u->staff_name) }} ? Il pourra de nouveau se connecter.')">
+                                            @csrf
+                                            <button class="btn btn-sm btn-outline-success" title="Réactiver le compte">
+                                                <i class="fas fa-user-check"></i>
+                                            </button>
+                                        </form>
+                                    @endif
+                                @endif
                                 @if ($u->hasTwoFactor() && $u->id !== auth()->id() && auth()->user()->canAny(['utilisateurs.editer', 'utilisateurs.gerer']))
                                     <form method="POST" action="{{ route('admin.utilisateurs.2fa-reset', $u) }}" class="d-inline"
                                         onsubmit="return confirm('Réinitialiser la 2FA de {{ $u->staff_name }} ? Le compte se connectera à nouveau sans code.')">
@@ -101,6 +138,8 @@
     </div>
 
     <div class="d-flex justify-content-center mt-4">{{ $users->links('pagination::bootstrap-5') }}</div>
+
+    @include('admin.partials._suspension')
 
     {{-- ═══ Modal Utilisateur ═══ --}}
     <div class="modal fade" id="modalUser" tabindex="-1">
@@ -169,7 +208,9 @@
                         <div class="form-check form-switch mt-3" id="u_active_wrap" style="display:none;">
                             <input class="form-check-input" type="checkbox" name="is_active" value="1" id="u_active"
                                 {{ $errors->any() ? (old('is_active') ? 'checked' : '') : 'checked' }}>
-                            <label class="form-check-label" for="u_active">Compte actif</label></div>
+                            <label class="form-check-label" for="u_active">Compte actif</label>
+                            <div class="form-text">Décocher suspend le compte (rien n'est effacé). Le bouton
+                                <i class="fas fa-user-slash"></i> de la liste fait de même, avec un motif.</div></div>
                     </div>
                     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
                         <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Enregistrement…"><i class="fas fa-save"></i> Enregistrer</button></div>
