@@ -129,6 +129,9 @@ Route::middleware('auth')->group(function () {
             ->middleware('throttle:10,1')->name('requests.cancel');
         Route::post('/requests/file/upload', [StudentRequestController::class, 'uploadFile'])
             ->middleware('throttle:30,1')->name('requests.file.upload');
+        // Pièce promise (dérogation) déposée après coup, même dossier soumis ou validé
+        Route::post('/derogations/{derogation}/deposer', [StudentRequestController::class, 'deposerPieceDue'])
+            ->middleware('throttle:30,1')->name('derogations.deposer');
         Route::delete('/requests/file/{file}', [StudentRequestController::class, 'deleteFile'])
             ->middleware('throttle:30,1')->name('requests.file.delete');
         Route::get('/requests/file/{file}/download', [StudentRequestController::class, 'downloadFile'])->name('requests.file.download');
@@ -369,6 +372,8 @@ Route::middleware('auth')->group(function () {
         // Levée d'une dérogation : la pièce promise est arrivée
         Route::post('/derogations/{derogation}/lever', [AdminRequestController::class, 'leverDerogation'])
             ->name('derogations.lever');
+        Route::post('/derogations/{derogation}/refuser', [AdminRequestController::class, 'refuserPieceDue'])
+            ->name('derogations.refuser');
         Route::post('/requests/{studentRequest}/reject', [AdminRequestController::class, 'reject'])->name('requests.reject');
         Route::post('/requests/{studentRequest}/reject-final', [AdminRequestController::class, 'rejectFinal'])->name('requests.reject-final');
         // Annuler une validation : réservé aux superviseurs (permission dédiée,

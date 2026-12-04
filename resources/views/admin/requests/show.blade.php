@@ -96,8 +96,9 @@
             {{-- Pièces différées : le dossier a avancé, mais elles restent dues --}}
             @php
                 $piecesDifferees = $studentRequest->derogations()
-                    ->with('requestType', 'leveur')->orderBy('id')->get();
-                $encoreDues = $piecesDifferees->where('statut', 'engagee');
+                    ->with('requestType', 'leveur', 'fichier')->orderBy('id')->get();
+                $encoreDues = $piecesDifferees->whereIn('statut', \App\Models\Derogation::EN_COURS);
+                $aVerifier = $piecesDifferees->where('statut', 'deposee');
             @endphp
             @if ($piecesDifferees->isNotEmpty())
                 <div class="card mb-4" style="border-left:3px solid rgba(245,158,11,.9);">
@@ -105,18 +106,26 @@
                         <span style="color:var(--t1);font-weight:600;">
                             <i class="fas fa-clock" style="color:#B45309;"></i> Pièces à fournir plus tard
                         </span>
-                        @if ($encoreDues->isNotEmpty())
-                            <span class="badge"
-                                style="background:rgba(245,158,11,.15);color:#B45309;border:1px solid rgba(245,158,11,.35);">
-                                {{ $encoreDues->count() }} encore due{{ $encoreDues->count() > 1 ? 's' : '' }}
-                            </span>
-                        @endif
+                        <span>
+                            @if ($aVerifier->isNotEmpty())
+                                <span class="badge bg-info">
+                                    <i class="fas fa-inbox"></i> {{ $aVerifier->count() }} déposée{{ $aVerifier->count() > 1 ? 's' : '' }}, à vérifier
+                                </span>
+                            @endif
+                            @if ($encoreDues->isNotEmpty())
+                                <span class="badge"
+                                    style="background:rgba(245,158,11,.15);color:#B45309;border:1px solid rgba(245,158,11,.35);">
+                                    {{ $encoreDues->count() }} encore due{{ $encoreDues->count() > 1 ? 's' : '' }}
+                                </span>
+                            @endif
+                        </span>
                     </div>
                     <div class="card-body">
                         <p class="small" style="color:var(--t2);">
-                            L'usager s'est engagé à déposer ces pièces dès leur obtention. Elles restent
-                            dues : constatez la réception pour lever la mention. Le dossier peut être
-                            rejeté normalement si l'engagement n'est pas tenu.
+                            L'usager s'est engagé à déposer ces pièces dès leur obtention ; il les charge
+                            lui-même depuis son espace, même après validation. Vérifiez chaque pièce
+                            déposée : la confirmer la verrouille (et la tamponne si le dossier est
+                            déjà validé) ; la refuser la lui renvoie avec votre motif.
                         </p>
                         <ul class="list-unstyled mb-0">
                             @foreach ($piecesDifferees as $differee)
@@ -137,15 +146,45 @@
                                             @endif
                                         @endif
                                     </small>
+                                    @if ($differee->estDeposee())
+                                        <small class="w-100" style="color:var(--t2);">
+                                            <i class="fas fa-inbox" style="color:#0d6efd;"></i>
+                                            Déposée par l'étudiant le {{ $differee->deposee_at?->format('d/m/Y à H:i') }}
+                                            @if ($differee->fichier)
+                                                : <a href="{{ route('admin.requests.file.preview', $differee->fichier) }}"
+                                                    target="_blank" rel="noopener">{{ $differee->fichier->original_filename }}
+                                                    <i class="fas fa-arrow-up-right-from-square" style="font-size:10px;"></i></a>
+                                            @endif
+                                        </small>
+                                    @elseif ($differee->estEnCours() && $differee->motif)
+                                        <small class="w-100" style="color:#C0392B;">
+                                            <i class="fas fa-rotate-left"></i> Dernier dépôt refusé : {{ $differee->motif }}
+                                        </small>
+                                    @endif
                                     @if ($differee->estEnCours())
-                                        <form method="POST" class="ms-auto"
-                                            action="{{ route('admin.derogations.lever', $differee) }}"
-                                            onsubmit="return confirm('Confirmer que cette pièce a bien été reçue ?');">
-                                            @csrf
-                                            <button type="submit" class="btn btn-sm btn-outline-success">
-                                                <i class="fas fa-check"></i> Pièce reçue
-                                            </button>
-                                        </form>
+                                        <div class="ms-auto d-flex gap-2 flex-wrap">
+                                            {{-- Formulaires FRÈRES, jamais imbriqués --}}
+                                            <form method="POST"
+                                                action="{{ route('admin.derogations.lever', $differee) }}"
+                                                onsubmit="return confirm('Confirmer que cette pièce a bien été reçue et qu\'elle est conforme ?');">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-outline-success">
+                                                    <i class="fas fa-check"></i> Pièce reçue
+                                                </button>
+                                            </form>
+                                            @if ($differee->estDeposee())
+                                                <form method="POST" class="d-flex gap-1"
+                                                    action="{{ route('admin.derogations.refuser', $differee) }}"
+                                                    onsubmit="return confirm('Refuser cette pièce ? L\'étudiant verra le motif et devra en déposer une autre.');">
+                                                    @csrf
+                                                    <input type="text" name="motif" class="form-control form-control-sm" required
+                                                        maxlength="500" placeholder="Motif du refus" style="min-width:180px;">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap">
+                                                        <i class="fas fa-xmark"></i> Refuser
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
                                     @endif
                                 </li>
                             @endforeach

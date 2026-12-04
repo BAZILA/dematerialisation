@@ -545,6 +545,91 @@
                                     </div>
                                 @endif
 
+                                {{-- ─── Pièces promises : l'étudiant les dépose ici, dès qu'il les a ───
+                                     Même dossier soumis ou validé, même période close : c'était
+                                     l'engagement pris à la soumission. --}}
+                                @if (in_array($req->status, ['soumis', 'validé'], true))
+                                    @php
+                                        $piecesDues = $req->derogations()->with('requestType', 'fichier')
+                                            ->whereIn('statut', \App\Models\Derogation::EN_COURS)->orderBy('id')->get();
+                                    @endphp
+                                    @if ($piecesDues->isNotEmpty())
+                                        <div class="card mb-3" id="pieces-dues-{{ $req->id }}"
+                                            style="border:1px solid rgba(245,158,11,.55);border-left:4px solid #F59E0B;">
+                                            <div class="card-header d-flex align-items-center gap-2" style="background:rgba(245,158,11,.08);">
+                                                <i class="fas fa-clock" style="color:#B45309;"></i>
+                                                <strong style="color:var(--t1);">Pièces à compléter</strong>
+                                                <span class="badge ms-auto" style="background:#FFF4E0;color:#8A4B00;border:1px solid #F5C77E;">
+                                                    {{ $piecesDues->count() }}
+                                                </span>
+                                            </div>
+                                            <div class="card-body">
+                                                <p class="small mb-3" style="color:var(--t2);">
+                                                    Vous vous êtes engagé à fournir ces pièces plus tard. Dès que vous
+                                                    les avez, déposez-les ici : l'administration les vérifie et votre
+                                                    dossier est complété.
+                                                </p>
+                                                @foreach ($piecesDues as $due)
+                                                    @php $pdfSeul = $req->category === 'depot' && $due->requestType?->has_stamp; @endphp
+                                                    <div class="py-3" style="border-top:1px solid var(--line);">
+                                                        <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                                                            <strong style="color:var(--t1);">{{ $due->requestType->label ?? 'Pièce' }}</strong>
+                                                            @if ($due->estDeposee())
+                                                                <span class="badge bg-info"><i class="fas fa-hourglass-half"></i> Déposée, en vérification</span>
+                                                            @else
+                                                                <span class="badge" style="background:#FFF4E0;color:#8A4B00;border:1px solid #F5C77E;">
+                                                                    Attendue</span>
+                                                            @endif
+                                                        </div>
+                                                        @if ($due->estDeposee())
+                                                            <p class="small mb-2" style="color:var(--t2);">
+                                                                <i class="fas fa-file-circle-check" style="color:#1E7B34;"></i>
+                                                                {{ $due->fichier?->original_filename }} — déposée le
+                                                                {{ $due->deposee_at?->format('d/m/Y à H:i') }}.
+                                                                Vous pouvez encore la remplacer tant qu'elle n'est pas vérifiée.
+                                                            </p>
+                                                        @elseif ($due->motif)
+                                                            <div class="small mb-2 p-2" style="background:rgba(192,57,43,.07);border:1px solid rgba(192,57,43,.3);color:#8E2B20;">
+                                                                <i class="fas fa-rotate-left"></i>
+                                                                <strong>Votre dépôt a été refusé :</strong> {{ $due->motif }}
+                                                                <span class="d-block mt-1">Déposez une nouvelle version ci-dessous.</span>
+                                                            </div>
+                                                        @endif
+                                                        <form method="POST" action="{{ route('student.derogations.deposer', $due) }}"
+                                                            enctype="multipart/form-data" class="js-ajax"
+                                                            data-upload="simple" data-pdf-seul="{{ $pdfSeul ? 1 : 0 }}">
+                                                            @csrf
+                                                            {{-- Sur téléphone : champ puis bouton, chacun sur toute la largeur --}}
+                                                            <div class="d-flex flex-column flex-sm-row gap-2">
+                                                                <input type="file" name="file" required class="form-control form-control-sm"
+                                                                    style="flex:1;min-width:0;"
+                                                                    accept="{{ $pdfSeul ? '.pdf,application/pdf' : '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png' }}">
+                                                                <button type="submit" class="btn btn-sm btn-warning text-nowrap">
+                                                                    <i class="fas fa-cloud-arrow-up"></i>
+                                                                    {{ $due->estDeposee() ? 'Remplacer' : 'Déposer' }}
+                                                                </button>
+                                                            </div>
+                                                            <small class="d-block mt-1" style="color:var(--t3);">
+                                                                {{ $pdfSeul ? 'PDF uniquement (recevra le cachet officiel)' : 'PDF, JPG ou PNG' }} — 5 Mo maximum
+                                                            </small>
+                                                            <div class="up-progress mt-2" data-progress style="display:none;" aria-live="polite">
+                                                                <div class="d-flex justify-content-between gap-2 small mb-1" style="color:var(--t2);">
+                                                                    <span data-progress-texte style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Envoi…</span>
+                                                                    <strong data-progress-pct style="white-space:nowrap;">0 %</strong>
+                                                                </div>
+                                                                <div class="progress" style="height:8px;">
+                                                                    <div class="progress-bar progress-bar-striped progress-bar-animated" data-progress-barre
+                                                                        role="progressbar" style="width:0%;"></div>
+                                                                </div>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @endif
+                                @endif
+
                                 {{-- ─── Frais de dossier (module de paiement actif) ─── --}}
                                 @if (\App\Models\Paiement::moduleActif())
                                     @php

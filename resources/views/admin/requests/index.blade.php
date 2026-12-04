@@ -237,7 +237,16 @@
                                 <span class="badge bg-secondary">
                                     <i class="fas fa-paperclip"></i> {{ $req->files->count() }}
                                 </span>
-                                @php $dues = $req->derogations->where('statut', 'engagee'); @endphp
+                                @php
+                                    $dues = $req->derogations->whereIn('statut', \App\Models\Derogation::EN_COURS);
+                                    $deposees = $req->derogations->where('statut', 'deposee');
+                                @endphp
+                                @if ($deposees->isNotEmpty())
+                                    {{-- Pièce promise déposée par l'étudiant : un agent doit la vérifier --}}
+                                    <span class="badge bg-info" title="Déposée par l'étudiant, à vérifier : {{ $deposees->map(fn ($x) => $x->requestType?->label)->filter()->implode(', ') }}">
+                                        <i class="fas fa-inbox"></i> {{ $deposees->count() }} à vérifier
+                                    </span>
+                                @endif
                                 @if ($dues->isNotEmpty())
                                     <span class="badge"
                                         style="background:rgba(245,158,11,.15);color:#B45309;border:1px solid rgba(245,158,11,.35);"

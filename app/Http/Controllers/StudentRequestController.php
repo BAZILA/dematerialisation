@@ -181,6 +181,12 @@ class StudentRequestController extends Controller
             ]);
         }
 
+        // Pièce promise (dérogation) déposée pendant une correction : à vérifier
+        $dernier = $sr->files()->where('request_type_id', $type->id)->latest('id')->first();
+        if ($dernier) {
+            $this->marquerPieceDueDeposee($sr, $type, $dernier);
+        }
+
         if ($multi) {
             $n = $sr->files()->where('request_type_id', $type->id)->count();
 
@@ -238,6 +244,87 @@ class StudentRequestController extends Controller
             : $this->tabRedirect($tab)->withErrors($message);
     }
 
+    /* ── Pièce promise, déposée après coup ─────────────────────
+     |  L'étudiant s'était engagé à fournir plus tard une pièce (certificat
+     |  de nationalité…). Il la charge depuis son espace, même si son dossier
+     |  est déjà soumis ou validé et même si la période de dépôt est close :
+     |  c'est tout l'objet de l'engagement. L'agent la vérifie ensuite.
+     ──────────────────────────────────────────────────────── */
+    public function deposerPieceDue(Request $request, \App\Models\Derogation $derogation)
+    {
+        $sr = $derogation->studentRequest;
+        abort_unless($sr, 404);
+        $this->authorizeRequest($sr);
+        $tab = $sr->category;
+
+        $request->validate([
+            'file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
+        ], [
+            'file.required' => 'Choisissez le fichier à déposer.',
+            'file.max' => 'Le fichier dépasse 5 Mo.',
+            'file.mimes' => 'Seuls les fichiers PDF, JPG et PNG sont admis.',
+        ]);
+
+        if (!in_array($sr->status, ['soumis', 'validé', 'en_correction'], true)) {
+            return $this->ajaxOrBack($request, false, "Ce dossier n'accepte plus de pièce.", $tab);
+        }
+        if (!$derogation->estEnCours()) {
+            return $this->ajaxOrBack($request, false, "Cette pièce a déjà été reçue par l'administration.", $tab);
+        }
+
+        $type = $derogation->requestType;
+        $envoi = $request->file('file');
+        $mime = \App\Support\FichierSur::type($envoi);
+        if ($mime === null) {
+            return $this->ajaxOrBack($request, false,
+                'Format non accepté : seuls les fichiers PDF, JPG et PNG sont admis.', $tab);
+        }
+        // Une pièce qui recevra le cachet doit être un PDF
+        if ($sr->category === 'depot' && $type?->has_stamp && $mime !== 'application/pdf') {
+            return $this->ajaxOrBack($request, false,
+                "« {$type->label} » recevra le cachet officiel : déposez-la en PDF.", $tab);
+        }
+
+        // Un nouveau dépôt remplace le précédent, tant que l'agent ne l'a pas reçu
+        $ancien = $derogation->fichier;
+        if ($ancien && !$ancien->is_locked) {
+            $this->effacerFichiers($ancien);
+            $ancien->delete();
+        }
+
+        $storedName = \App\Support\FichierSur::nomDeStockage($envoi);
+        $fichier = RequestFile::create([
+            'student_request_id' => $sr->id,
+            'request_type_id' => $derogation->request_type_id,
+            'original_filename' => \App\Support\FichierSur::nomOriginal($envoi),
+            'stored_filename' => $storedName,
+            'file_path' => $envoi->storeAs('requests/' . $sr->id, $storedName, 'local'),
+            'mime_type' => $envoi->getMimeType(),
+            'file_size' => $envoi->getSize(),
+        ]);
+
+        $derogation->update([
+            'statut' => 'deposee',
+            'deposee_at' => now(),
+            'request_file_id' => $fichier->id,
+            'motif' => null, // un refus antérieur est réglé par ce nouveau dépôt
+        ]);
+
+        \App\Models\AuditLog::record('depot.piece_due_deposee', $sr,
+            '« ' . ($type->label ?? 'Pièce') . " » déposée après coup par l'étudiant (demande #{$sr->id}) — "
+                . ($sr->student->full_name ?? '—'));
+
+        return $this->ajaxOrBack($request, true,
+            '« ' . ($type->label ?? 'Pièce') . " » déposée. L'administration va la vérifier.", $tab);
+    }
+
+    /** Une pièce promise vient d'arriver par le chargement habituel : à vérifier. */
+    private function marquerPieceDueDeposee(StudentRequest $sr, RequestType $type, RequestFile $fichier): void
+    {
+        $sr->derogations()->where('request_type_id', $type->id)->whereIn('statut', \App\Models\Derogation::EN_COURS)
+            ->update(['statut' => 'deposee', 'deposee_at' => now(), 'request_file_id' => $fichier->id, 'motif' => null]);
+    }
+
     public function deleteFile(Request $request, $fileId)
     {
         $file = RequestFile::findOrFail($fileId);
@@ -251,6 +338,10 @@ class StudentRequestController extends Controller
         if (!$sr->canEdit()) {
             return $this->ajaxOrBack($request, false, 'Cette demande ne peut plus être modifiée.', $tab);
         }
+
+        // Le fichier d'une pièce promise disparaît : elle redevient attendue
+        \App\Models\Derogation::where('request_file_id', $file->id)->where('statut', 'deposee')
+            ->update(['statut' => 'engagee', 'deposee_at' => null, 'request_file_id' => null]);
 
         $this->effacerFichiers($file);
         $file->delete();

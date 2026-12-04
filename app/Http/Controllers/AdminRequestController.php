@@ -277,14 +277,7 @@ class AdminRequestController extends Controller
      */
     public function leverDerogation(Request $request, \App\Models\Derogation $derogation)
     {
-        $sr = $derogation->studentRequest;
-        abort_unless($sr, 404);
-        // La procédure d'abord : le périmètre seul laissait un agent d'un
-        // autre service lever une dérogation sur un dépôt.
-        abort_unless($request->user()->canTreatCategory($sr->category), 403,
-            "Vous n'êtes pas autorisé à traiter cette catégorie.");
-        abort_unless($request->user()->coversRequest($sr), 403,
-            "Cette demande est hors de votre périmètre d'affectation.");
+        $sr = $this->dossierDeLaDerogation($request, $derogation);
 
         if (!$derogation->estEnCours()) {
             return back()->withErrors('Cette dérogation a déjà été traitée.');
@@ -296,11 +289,85 @@ class AdminRequestController extends Controller
             'levee_par' => $request->user()->id,
         ]);
 
+        /* Pièce déposée par l'étudiant depuis son espace : elle est jugée
+           conforme, donc verrouillée. Sur un dossier DÉJÀ validé, elle reçoit
+           tout de suite son cachet (les pièces déjà tamponnées sont ignorées). */
+        $message = 'Dérogation levée : la pièce est enregistrée comme fournie.';
+        if ($fichier = $derogation->fichier) {
+            $fichier->update(['is_valid' => true, 'is_locked' => true, 'admin_comment' => null]);
+
+            if ($sr->status === 'validé' && $sr->category === 'depot') {
+                $r = $this->tamponnageService->traiter($sr->fresh(), $request->user());
+                if ($r['tamponnes'] > 0) {
+                    $message .= ' Elle a reçu le cachet officiel.';
+                }
+                if (!empty($r['echecs'])) {
+                    $message .= ' ATTENTION : tamponnage échoué pour — ' . implode(', ', $r['echecs']) . '.';
+                }
+            }
+        }
+
         \App\Models\AuditLog::record('depot.derogation_levee', $sr,
             'Dérogation levée sur « ' . ($derogation->requestType->label ?? 'document')
             . " » — pièce fournie ({$sr->reference})");
 
-        return back()->with('success', 'Dérogation levée : la pièce est enregistrée comme fournie.');
+        return back()->with('success', $message);
+    }
+
+    /**
+     * La pièce déposée par l'étudiant ne convient pas (illisible, mauvais
+     * document…). Elle redevient attendue, avec le motif : l'étudiant le
+     * voit dans son espace et en dépose une autre.
+     */
+    public function refuserPieceDue(Request $request, \App\Models\Derogation $derogation)
+    {
+        $sr = $this->dossierDeLaDerogation($request, $derogation);
+
+        $data = $request->validate([
+            'motif' => 'required|string|max:500',
+        ], ['motif.required' => "Indiquez à l'étudiant ce qui ne va pas."]);
+
+        if (!$derogation->estDeposee()) {
+            return back()->withErrors("Aucune pièce déposée à refuser pour cette dérogation.");
+        }
+
+        $fichier = $derogation->fichier;
+        $nomFichier = $fichier?->original_filename;
+        $derogation->update(['statut' => 'engagee', 'deposee_at' => null, 'request_file_id' => null,
+            'motif' => $data['motif']]);
+        if ($fichier) {
+            /* Retiré du dossier : un document refusé ne doit pas partir dans
+               les archives. Le motif reste sur la dérogation, et le refus au
+               journal d'audit. */
+            foreach (array_filter([$fichier->file_path, $fichier->stamped_file_path]) as $chemin) {
+                if (RequestFile::where('id', '!=', $fichier->id)
+                        ->where(fn ($q) => $q->where('file_path', $chemin)->orWhere('stamped_file_path', $chemin))->doesntExist()) {
+                    Storage::disk('local')->delete($chemin);
+                }
+            }
+            $fichier->delete();
+        }
+
+        \App\Models\AuditLog::record('depot.piece_due_refusee', $sr,
+            'Pièce promise refusée : « ' . ($derogation->requestType->label ?? 'document')
+            . ($nomFichier ? " » (fichier {$nomFichier})" : ' »') . " — {$data['motif']} ({$sr->reference})");
+
+        return back()->with('success', "Pièce refusée : l'étudiant voit le motif et peut en déposer une autre.");
+    }
+
+    /** Droits de l'agent sur le dossier d'une dérogation. */
+    private function dossierDeLaDerogation(Request $request, \App\Models\Derogation $derogation): StudentRequest
+    {
+        $sr = $derogation->studentRequest;
+        abort_unless($sr, 404);
+        // La procédure d'abord : le périmètre seul laissait un agent d'un
+        // autre service lever une dérogation sur un dépôt.
+        abort_unless($request->user()->canTreatCategory($sr->category), 403,
+            "Vous n'êtes pas autorisé à traiter cette catégorie.");
+        abort_unless($request->user()->coversRequest($sr), 403,
+            "Cette demande est hors de votre périmètre d'affectation.");
+
+        return $sr;
     }
 
     /* ── Aperçu & téléchargement (admin voit l'original) ── */

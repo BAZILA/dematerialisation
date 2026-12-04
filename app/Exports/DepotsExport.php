@@ -68,7 +68,7 @@ class DepotsExport implements FromCollection, WithHeadings, WithMapping
             $r->files->count(),
             $r->files->where('is_stamped', true)->count(),
             $r->derogations->count(),
-            $r->derogations->where('statut', 'engagee')
+            $r->derogations->whereIn('statut', \App\Models\Derogation::EN_COURS)
                 ->map(fn ($d) => $d->requestType?->label)
                 ->filter()->implode(' | '),
         ];

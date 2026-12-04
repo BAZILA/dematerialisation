@@ -200,14 +200,14 @@ class StudentRequest extends Model
     /** Pieces encore dues au titre d'une derogation. */
     public function derogationsEnCours()
     {
-        return $this->derogations()->where('statut', 'engagee');
+        return $this->derogations()->whereIn('statut', Derogation::EN_COURS);
     }
 
     /** Le dossier avance-t-il avec une piece encore attendue ? */
     public function sousDerogation(): bool
     {
         return $this->relationLoaded('derogations')
-            ? $this->derogations->where('statut', 'engagee')->isNotEmpty()
+            ? $this->derogations->whereIn('statut', Derogation::EN_COURS)->isNotEmpty()
             : $this->derogationsEnCours()->exists();
     }
 
@@ -248,7 +248,7 @@ class StudentRequest extends Model
     /** Pieces obligatoires absentes qui bloquent encore la soumission. */
     public function piecesBloquantes()
     {
-        $derogees = $this->derogations()->where('statut', 'engagee')
+        $derogees = $this->derogations()->whereIn('statut', Derogation::EN_COURS)
             ->pluck('request_type_id')->all();
 
         return $this->piecesObligatoiresManquantes()
